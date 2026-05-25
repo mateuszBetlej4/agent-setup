@@ -1,0 +1,38 @@
+{
+  "projectName": "Demo App",
+  "projectSlug": "demo-app",
+  "stack": "Describe your stack (e.g. Next.js 15 + Postgres)",
+  "agentPrefix": "dev",
+  "architectureDoc": "docs/ARCHITECTURE.md",
+  "designDoc": "docs/DEVELOPMENT_GUIDE.md",
+  "codePaths": [
+    "src/",
+    "lib/",
+    "app/"
+  ],
+  "leadForbiddenPaths": [
+    "src/",
+    "lib/",
+    "app/"
+  ],
+  "envPrefix": "DEMO_A",
+  "mvpTaskCount": 9,
+  "defaultAgents": [
+    {
+      "id": "dev-core",
+      "domain": "Core app, config, shared modules, persistence"
+    },
+    {
+      "id": "dev-ui",
+      "domain": "UI, pages, components, styling"
+    },
+    {
+      "id": "qa-review",
+      "domain": "Acceptance checks, regression notes"
+    },
+    {
+      "id": "design-research",
+      "domain": "Post-MVP research docs only — no product code"
+    }
+  ]
+}

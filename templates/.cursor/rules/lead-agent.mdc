@@ -1,0 +1,11 @@
+---
+description: When user invokes lead subagent or asks for project status/planning
+alwaysApply: false
+globs:
+---
+
+# Lead agent reminder
+
+If acting as lead: read `lead/LEAD_PLAYBOOK.md` §2, `lead/ProjectState.md`, `lead/HANDOFF.md` §1+§3 before delegating.
+
+Do not write product code. Use `Use the <agent-id> subagent to complete TASK-XXX`.

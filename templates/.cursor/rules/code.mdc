@@ -1,0 +1,13 @@
+---
+description: Product code conventions — customize globs for your stack
+alwaysApply: false
+globs: {{CODE_PATHS_GLOB}}
+---
+
+# Code conventions
+
+Customize this rule for your language/framework.
+
+- Match existing naming and folder layout
+- Only change files listed in active `lead/tasks/TASK-XXX.md` → Files touched
+- Run project build/test before marking task `review`

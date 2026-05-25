@@ -1,0 +1,35 @@
+{
+  "projectName": "Your Project",
+  "projectSlug": "your-project",
+  "stack": "Describe your stack (e.g. Next.js 15 + Postgres)",
+  "agentPrefix": "dev",
+  "architectureDoc": "docs/ARCHITECTURE.md",
+  "designDoc": "docs/DEVELOPMENT_GUIDE.md",
+  "codePaths": ["src/", "lib/", "app/"],
+  "leadForbiddenPaths": ["src/", "lib/", "app/"],
+  "envPrefix": "AP",
+  "mvpTaskCount": 9,
+  "integrations": {
+    "designKickoff": {
+      "enabled": true,
+      "defaultTool": "stitch",
+      "mode": "prompt",
+      "askOnLeadStart": true,
+      "outputDir": "lead/integrations/stitch"
+    },
+    "tools": {
+      "stitch": {
+        "enabled": true,
+        "handoff": "prompt",
+        "url": "https://stitch.withgoogle.com",
+        "notes": "Prompt-first by default. Use MCP/SDK/browser automation only when configured by the human."
+      }
+    }
+  },
+  "defaultAgents": [
+    { "id": "dev-core", "domain": "Core app, config, shared modules, persistence" },
+    { "id": "dev-ui", "domain": "UI, pages, components, styling" },
+    { "id": "qa-review", "domain": "Acceptance checks, regression notes" },
+    { "id": "design-research", "domain": "Post-MVP research docs only — no product code" }
+  ]
+}

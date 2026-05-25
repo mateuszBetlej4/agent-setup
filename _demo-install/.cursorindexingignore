@@ -1,0 +1,13 @@
+# Indexing-only exclusions. These improve search quality/performance while
+# leaving files available to direct tools when explicitly needed.
+
+lead/runs/
+.agent-setup-backups/
+coverage/
+dist/
+build/
+.next/
+.turbo/
+.cache/
+*.min.js
+*.map

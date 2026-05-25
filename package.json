@@ -1,0 +1,12 @@
+{
+  "name": "agent-setup",
+  "version": "1.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "validate": "node scripts/validate-kit.mjs",
+    "check:policy": "node scripts/agent-policy-check.mjs --root _demo-install --skip-git",
+    "check:hooks": "node --check templates/.cursor/hooks/session-start.mjs && node --check templates/.cursor/hooks/session-end.mjs && node --check templates/.cursor/hooks/subagent-start.mjs && node --check templates/.cursor/hooks/subagent-stop.mjs && node --check templates/.cursor/hooks/after-file-edit.mjs",
+    "check:install": "node scripts/install-agent-setup.mjs --target .agent-setup-dry-run --name DryRun --slug dry-run --dry-run"
+  }
+}

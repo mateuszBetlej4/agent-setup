@@ -1,0 +1,21 @@
+{
+  "kitVersion": "1.1.0",
+  "installedAt": "2026-05-25T13:13:22.246Z",
+  "profile": "generic",
+  "projectName": "Demo App",
+  "projectSlug": "demo-app",
+  "files": [
+    {
+      "path": ".cursor/commands/design-stitch.md",
+      "sha256": "615887c56836a07c9103193b0e41802071b09cd39db3da038de09fd01878903f"
+    },
+    {
+      "path": "lead/integrations/STITCH.md",
+      "sha256": "cf42b339abcceeba515b12af6d5f9c8b54d6ab99b61603191c54d1b76e2fe8fb"
+    },
+    {
+      "path": "lead/integrations/stitch/.gitkeep",
+      "sha256": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b"
+    }
+  ]
+}

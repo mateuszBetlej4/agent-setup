@@ -1,0 +1,13 @@
+---
+description: Demo App multi-agent system — always apply project conventions
+alwaysApply: true
+---
+
+# Demo App — agent conventions
+
+- **Entry:** `AGENTS.md` · **Lead ops:** `lead/LEAD_PLAYBOOK.md`
+- **No task, no code** — work maps to `lead/tasks/TASK-XXX.md`
+- **Lead** does not edit paths in `agent-project.config.json` → `leadForbiddenPaths`
+- **Devs** set task status `review`; **lead** sets `done`
+- **Handoff:** `lead/HANDOFF.md` + `lead/ProjectState.md` when switching sessions
+- **Config:** `agent-project.config.json` at repo root

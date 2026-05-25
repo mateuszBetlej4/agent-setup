@@ -1,0 +1,38 @@
+# Agent-Setup default Cursor access exclusions.
+# Keep secrets and generated noise out of Cursor indexing/context.
+
+# Secrets and local environment
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa
+id_ed25519
+
+# Dependencies and build output
+node_modules/
+vendor/
+.venv/
+venv/
+dist/
+build/
+coverage/
+.next/
+.turbo/
+.cache/
+
+# Agent generated runtime logs and backups
+lead/runs/*.jsonl
+.agent-setup-backups/
+
+# Large or generated artifacts
+*.log
+*.tmp
+*.sqlite
+*.db
+*.zip
+*.tar
+*.tar.gz
