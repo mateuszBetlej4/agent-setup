@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { readStdinJson, appendJsonl, extractTaskId } from "./hook-utils.mjs";
+import { readStdinJson, appendJsonl, extractTaskId, appendLessonProposal } from "./hook-utils.mjs";
 
 const input = readStdinJson();
 const taskId = extractTaskId(input.task) || extractTaskId(input.description);
@@ -21,5 +21,14 @@ appendJsonl("subagents.jsonl", {
         ? `Lead: check task Log; re-delegate or fix`
         : undefined,
 });
+
+if (input.status === "error" || /\b(blocked|unexpected failure|rework)\b/i.test(input.summary || "")) {
+  appendLessonProposal({
+    taskId: taskId || "—",
+    reporter: input.subagent_type || "subagent",
+    symptom: input.status === "error" ? "Subagent run ended with error" : (input.summary || "Blocked/rework reported"),
+    evidence: `lead/runs/subagents.jsonl; status=${input.status || "unknown"}`,
+  });
+}
 
 process.exit(0);

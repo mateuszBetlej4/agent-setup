@@ -12,6 +12,8 @@ appendJsonl("subagents.jsonl", {
   description: input.description,
   task_id: taskId,
   parent_conversation_id: input.parent_conversation_id,
+  conversation_id: input.conversation_id,
+  session_id: input.session_id,
   is_parallel_worker: input.is_parallel_worker,
 });
 
