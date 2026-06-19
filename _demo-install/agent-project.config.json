@@ -1,7 +1,7 @@
 {
   "projectName": "Demo App",
   "projectSlug": "demo-app",
-  "stack": "Describe your stack (e.g. Next.js 15 + Postgres)",
+  "stack": "Describe your stack in agent-project.config.json",
   "agentPrefix": "dev",
   "architectureDoc": "docs/ARCHITECTURE.md",
   "designDoc": "docs/DEVELOPMENT_GUIDE.md",
@@ -15,24 +15,69 @@
     "lib/",
     "app/"
   ],
-  "envPrefix": "DEMO_A",
+  "envPrefix": "DEMO_APP",
   "mvpTaskCount": 9,
+  "fleet": {
+    "status": "pending",
+    "lastBuilt": null,
+    "strategy": "Lead inspects repository boundaries, then creates the smallest project-specific fleet before implementation."
+  },
+  "ownership": {},
+  "testing": {
+    "reportDir": "lead/test-reports",
+    "targetedFirst": true,
+    "allowToolInstallWithoutApproval": false,
+    "preferredCommands": []
+  },
+  "planning": {
+    "requireSprintForTasks": true,
+    "planFile": "lead/PROJECT_PLAN.md",
+    "sprintRegistry": "lead/SPRINTS.md",
+    "groomingResearchDir": "lead/research/sprint-grooming",
+    "planFirst": true,
+    "maxActiveSprints": 1
+  },
+  "autopilot": {
+    "enabled": true,
+    "maxParallelTasks": 1,
+    "allowSprintGrooming": true,
+    "allowResearchAfterPlan": true,
+    "allowTaskCreation": true,
+    "allowDelegation": true,
+    "allowTestingAndClosure": true,
+    "allowLocalCommits": false,
+    "allowPush": false,
+    "checkpointAfterEveryAction": true
+  },
+  "integrations": {
+    "designKickoff": {
+      "enabled": true,
+      "defaultTool": "stitch",
+      "mode": "prompt",
+      "askOnLeadStart": true,
+      "outputDir": "lead/integrations/stitch"
+    },
+    "tools": {
+      "stitch": {
+        "enabled": true,
+        "handoff": "prompt",
+        "url": "https://stitch.withgoogle.com",
+        "notes": "Prompt-first by default. Use MCP/SDK/browser automation only when configured by the human."
+      }
+    }
+  },
   "defaultAgents": [
     {
-      "id": "dev-core",
-      "domain": "Core app, config, shared modules, persistence"
+      "id": "implementer",
+      "domain": "Temporary scoped implementation fallback until fleet bootstrap"
     },
     {
-      "id": "dev-ui",
-      "domain": "UI, pages, components, styling"
+      "id": "test-engineer",
+      "domain": "Targeted tests, test creation tasks, durable reports"
     },
     {
-      "id": "qa-review",
-      "domain": "Acceptance checks, regression notes"
-    },
-    {
-      "id": "design-research",
-      "domain": "Post-MVP research docs only — no product code"
+      "id": "researcher",
+      "domain": "Bounded evidence and decision support - no product code"
     }
   ]
 }

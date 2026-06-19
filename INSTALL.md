@@ -13,11 +13,11 @@
 From **your project root** (empty or existing):
 
 ```powershell
-node "C:\Users\mateuszb\Documents\AI Projects\Agent-Setup\scripts\install-agent-setup.mjs" `
-  --target "C:\path\to\YourProject" `
-  --name "Your Project Display Name" `
-  --slug "your-project" `
-  --profile next
+& "C:\path\to\Agent-Setup\install.ps1" `
+  -Target "C:\path\to\YourProject" `
+  -Name "Your Project Display Name" `
+  -Slug "your-project" `
+  -Profile next
 ```
 
 | Flag | Meaning |
@@ -25,7 +25,7 @@ node "C:\Users\mateuszb\Documents\AI Projects\Agent-Setup\scripts\install-agent-
 | `--target` | Project root (default: current directory) |
 | `--name` | Human name (injected in hooks/docs) |
 | `--slug` | Short id (env vars, logs) |
-| `--profile` | `generic`, `next`, `node-api`, `python`, or `game` |
+| `--profile` | `generic`, `next`, `node-api`, `python`, `game`, `monorepo`, or `fullstack` |
 | `--dry-run` | Show planned writes/skips without changing files |
 | `--force` | Refresh template-managed files; existing files are backed up and lead state is protected |
 
@@ -56,9 +56,18 @@ Edit **`agent-project.config.json`**:
       "outputDir": "lead/integrations/stitch"
     }
   },
+  "fleet": { "status": "pending", "lastBuilt": null },
+  "ownership": {},
+  "testing": {
+    "reportDir": "lead/test-reports",
+    "targetedFirst": true,
+    "allowToolInstallWithoutApproval": false,
+    "preferredCommands": []
+  },
   "defaultAgents": [
-    { "id": "dev-core", "domain": "Core app, config, shared modules" },
-    { "id": "dev-ui", "domain": "UI components, pages" }
+    { "id": "implementer", "domain": "Temporary implementation fallback" },
+    { "id": "test-engineer", "domain": "Targeted tests and reports" },
+    { "id": "researcher", "domain": "Bounded research" }
   ],
   "mvpTaskCount": 9
 }
@@ -69,6 +78,12 @@ Edit **`lead/ProjectState.md`**:
 - Snapshot table (stack, playable, etc.)
 - Phase gates + MVP task range
 - **System status** table (map to your modules)
+
+Edit **`lead/PROJECT_PLAN.md`**:
+
+- Replace the placeholder with ordered `PLAN-NNN` outcomes.
+- Mark whether the horizon is `limited` or `continuous`.
+- Add measurable success criteria and explicit non-goals.
 
 ---
 
@@ -83,11 +98,9 @@ Point `agent-project.config.json` at these paths.
 
 ---
 
-## Step 4 — Define dev subagents
+## Step 4 — Build the project-specific fleet
 
-1. Copy `templates/.cursor/agents/_TEMPLATE.md` → `.cursor/agents/dev-api.md` (etc.)
-2. Register in `AGENTS.md` and `lead/AgentOwnership.md`
-3. Create first tasks: copy `lead/tasks/_TEMPLATE.md` → `TASK-001.md`
+Start the lead chat and run `/lead-fleet`. The lead inspects manifests, package boundaries, test configuration, and architecture, then creates a lean roster with explicit ownership. Next run `/sprint-groom`: it consumes unfinished plan outcomes first, or creates a dated research brief before post-plan expansion. The installed `implementer` is only a temporary fallback; `test-engineer` remains the evidence specialist.
 
 ---
 
@@ -98,7 +111,10 @@ Point `agent-project.config.json` at these paths.
 3. New **Lead chat**:
    - `@` → Rules → **lead-session**
    - Paste first message from `lead/LEAD_USER_START.md`
-4. Run `/lead-status` — should match ProjectState.
+4. Run `/lead-resume` — should match ProjectState and active task files.
+5. Run `/lead-fleet` before implementation delegation.
+6. Run `/sprint-groom`, `/sprint-new`, and `/sprint-start`; create tasks only inside that sprint.
+7. Optional: run `/autopilot` to let the lead execute the ordered closed loop until `/autopilot-stop` or a hard blocker.
 5. If product design is still thin, run `/design-stitch` to create a Google Stitch prompt pack.
 
 ---
@@ -147,15 +163,12 @@ Set `integrations.designKickoff.enabled` to `false` if a project should skip thi
 Preview first:
 
 ```powershell
-node "C:\Users\mateuszb\Documents\AI Projects\Agent-Setup\scripts\install-agent-setup.mjs" `
-  --target "C:\path\to\YourProject" `
-  --name "Your Project Display Name" `
-  --slug "your-project" `
-  --profile next `
-  --dry-run
+& "C:\path\to\Agent-Setup\install.ps1" -Target "C:\path\to\YourProject" -Name "Your Project Display Name" -Slug "your-project" -Profile next -DryRun
 ```
 
-Then re-run with `--force` to refresh template-managed files. Existing files that are overwritten are copied to `.agent-setup-backups/<timestamp>/`. Operational files such as `lead/ProjectState.md`, `lead/HANDOFF.md`, `lead/DecisionLog.md`, `lead/AgentOwnership.md`, and `agent-project.config.json` are protected even with `--force`.
+Then re-run with `-Force` to refresh template-managed files. Overwritten files are backed up. Obsolete unmodified managed files are also backed up and removed; locally modified or operational files remain protected.
+
+When upgrading from a version that predates sprint metadata, create the first migration sprint and run `/task-migrate-sprints`. This assigns existing tasks in task-ID order without changing their IDs or lifecycle state; review the resulting order before activation.
 
 ---
 
