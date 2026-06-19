@@ -2,14 +2,21 @@
 
 | Field | Value |
 |-------|--------|
-| **Status** | `backlog` \| `ready` \| `in_progress` \| `review` \| `done` \| `cancelled` |
-| **Owner** | Subagent id (see `AGENTS.md`) |
-| **Priority** | P0 \| P1 \| P2 |
-| **Phase** | 0 \| 1 \| 2 \| 3 |
-| **Created** | YYYY-MM-DD |
+| **Status** | `backlog` |
+| **Sprint** | `SPRINT-XXX` |
+| **Sprint order** | `0` |
+| **Source** | `SPRINT-XXX` |
+| **Owner** | `unassigned` |
+| **Priority** | `P1` |
+| **Phase** | `0` |
+| **Created** | `YYYY-MM-DD` |
 | **Completed** | — |
-| **Blocked by** | TASK-YYY or — |
-| **Blocks** | TASK-ZZZ or — |
+| **Blocked by** | `—` |
+| **Blocks** | `—` |
+| **Test level** | `unit` |
+| **Test report** | `—` |
+
+Allowed status: `backlog`, `ready`, `in_progress`, `review`, `done`, `cancelled`. Test level: `unit`, `integration`, `e2e`, `manual`, or `none — <reason>`.
 
 ---
 
@@ -54,6 +61,12 @@ path/to/file
 
 ## Implementation notes
 
+## Verification plan
+
+- Cheapest targeted command first:
+- Broader regression command if targeted checks pass:
+- Evidence required:
+
 ---
 
 ## Log
@@ -72,3 +85,14 @@ path/to/file
 | ProjectState updated | ☐ |
 | No scope creep | ☐ |
 | ADR needed? | ☐ N/A |
+| Test report linked | ☐ N/A |
+| Lesson proposal handled | ☐ N/A |
+
+---
+
+## Learning report
+
+- **Unexpected failure / rework:** None
+- **Root-cause hypothesis:** —
+- **Proposed prevention:** —
+- **LESSONS_INBOX id:** —
