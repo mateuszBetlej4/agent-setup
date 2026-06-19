@@ -9,6 +9,38 @@
   "leadForbiddenPaths": ["src/", "lib/", "app/"],
   "envPrefix": "AP",
   "mvpTaskCount": 9,
+  "fleet": {
+    "status": "pending",
+    "lastBuilt": null,
+    "strategy": "Lead inspects repository boundaries, then creates the smallest project-specific fleet before implementation."
+  },
+  "ownership": {},
+  "testing": {
+    "reportDir": "lead/test-reports",
+    "targetedFirst": true,
+    "allowToolInstallWithoutApproval": false,
+    "preferredCommands": []
+  },
+  "planning": {
+    "requireSprintForTasks": true,
+    "planFile": "lead/PROJECT_PLAN.md",
+    "sprintRegistry": "lead/SPRINTS.md",
+    "groomingResearchDir": "lead/research/sprint-grooming",
+    "planFirst": true,
+    "maxActiveSprints": 1
+  },
+  "autopilot": {
+    "enabled": true,
+    "maxParallelTasks": 1,
+    "allowSprintGrooming": true,
+    "allowResearchAfterPlan": true,
+    "allowTaskCreation": true,
+    "allowDelegation": true,
+    "allowTestingAndClosure": true,
+    "allowLocalCommits": false,
+    "allowPush": false,
+    "checkpointAfterEveryAction": true
+  },
   "integrations": {
     "designKickoff": {
       "enabled": true,
@@ -27,9 +59,8 @@
     }
   },
   "defaultAgents": [
-    { "id": "dev-core", "domain": "Core app, config, shared modules, persistence" },
-    { "id": "dev-ui", "domain": "UI, pages, components, styling" },
-    { "id": "qa-review", "domain": "Acceptance checks, regression notes" },
-    { "id": "design-research", "domain": "Post-MVP research docs only — no product code" }
+    { "id": "implementer", "domain": "Temporary scoped implementation fallback until fleet bootstrap" },
+    { "id": "test-engineer", "domain": "Targeted tests, test creation tasks, durable reports" },
+    { "id": "researcher", "domain": "Bounded evidence and decision support — no product code" }
   ]
 }

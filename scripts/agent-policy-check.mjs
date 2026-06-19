@@ -15,6 +15,8 @@ import { fileURLToPath } from "url";
 
 const SCRIPT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const VALID_STATUSES = new Set(["backlog", "ready", "in_progress", "review", "done", "cancelled"]);
+const VALID_SPRINT_STATUSES = new Set(["planned", "active", "completed", "cancelled"]);
+const VALID_SPRINT_TYPES = new Set(["delivery", "improvement", "refactor", "quality", "research", "maintenance"]);
 
 function parseArgs(argv) {
   const out = { root: SCRIPT_ROOT, skipGit: false };
@@ -93,10 +95,24 @@ function parseTask(file) {
     text,
     status: field("Status"),
     owner: field("Owner"),
+    sprint: field("Sprint"),
+    sprintOrder: Number(field("Sprint order")),
+    blockedBy: field("Blocked by"),
     blockedBy: field("Blocked by"),
     blocks: field("Blocks"),
     touched,
+    testLevel: field("Test level"),
+    testReport: field("Test report"),
   };
+}
+
+function parseSprint(file) {
+  const text = readText(file);
+  const field = (name) => {
+    const raw = text.match(new RegExp(`\\|\\s*\\*\\*${name}\\*\\*\\s*\\|\\s*([^|]+?)\\s*\\|`, "i"))?.[1]?.trim() ?? "";
+    return raw.replace(/^`|`$/g, "").trim();
+  };
+  return { id: path.basename(file, ".md").toUpperCase(), file, text, status: field("Status"), sequence: Number(field("Sequence")), type: field("Type"), source: field("Source"), sourceRef: field("Source reference") };
 }
 
 function parseProjectCounts(text) {
@@ -164,15 +180,38 @@ function checkRequiredFiles(root, problems) {
     "AGENTS.md",
     ".cursor/hooks.json",
     ".cursor/commands/design-stitch.md",
+    ".cursor/commands/lead-resume.md",
+    ".cursor/commands/lead-fleet.md",
+    ".cursor/commands/task-new.md",
+    ".cursor/commands/task-close.md",
+    ".cursor/commands/sprint-groom.md",
+    ".cursor/commands/sprint-new.md",
+    ".cursor/commands/sprint-start.md",
+    ".cursor/commands/sprint-close.md",
+    ".cursor/commands/task-order.md",
+    ".cursor/commands/task-migrate-sprints.md",
+    ".cursor/commands/autopilot.md",
+    ".cursor/commands/autopilot-stop.md",
+    ".cursor/commands/autopilot-status.md",
     ".cursor/rules/project-agents.mdc",
     ".cursor/rules/lead-session.mdc",
     ".cursor/agents/lead.md",
+    ".cursor/agents/test-engineer.md",
     "lead/LEAD_PLAYBOOK.md",
     "lead/ProjectState.md",
+    "lead/PROJECT_PLAN.md",
+    "lead/SPRINTS.md",
+    "lead/AUTOPILOT.json",
+    "lead/AUTOPILOT.md",
+    "lead/sprints/_TEMPLATE.md",
     "lead/AgentOwnership.md",
+    "lead/LESSONS.md",
+    "lead/LESSONS_INBOX.md",
+    "lead/TEST_QUEUE.md",
     "lead/integrations/STITCH.md",
     "lead/tasks/_TEMPLATE.md",
     "scripts/agent-policy-check.mjs",
+    "scripts/agent-kit.mjs",
   ];
   for (const rel of required) {
     if (!fs.existsSync(path.join(root, rel))) issue(problems, "error", `Missing required file: ${rel}`);
@@ -220,6 +259,12 @@ function checkConfigAgents(root, config, problems) {
     const file = path.join(root, ".cursor/agents", `${id}.md`);
     if (!fs.existsSync(file)) issue(problems, "warn", `Configured default agent has no profile: ${id}`);
   }
+  const fleetStatus = config.fleet?.status ?? "pending";
+  if (!new Set(["pending", "ready", "stale"]).has(fleetStatus)) issue(problems, "error", `Invalid fleet.status: ${fleetStatus}`);
+  if (fleetStatus !== "ready") issue(problems, "warn", `Agent fleet is ${fleetStatus}; run /lead-fleet before implementation`);
+  if (fleetStatus === "ready" && !config.fleet?.lastBuilt) issue(problems, "warn", "Fleet is ready but fleet.lastBuilt is missing");
+  const knownAgents = new Set((config.defaultAgents ?? []).map((agent) => agent.id));
+  for (const agent of Object.keys(config.ownership ?? {})) if (!knownAgents.has(agent)) issue(problems, "error", `ownership references unconfigured agent: ${agent}`);
 }
 
 function checkTasks(root, problems) {
@@ -228,6 +273,8 @@ function checkTasks(root, problems) {
     ? fs.readdirSync(tasksDir).filter((file) => /^TASK-\d{3}\.md$/i.test(file))
     : [];
   const tasks = taskFiles.map((file) => parseTask(path.join(tasksDir, file)));
+  const taskNumbers = tasks.map((task) => Number(task.id.slice(-3))).sort((a, b) => a - b);
+  taskNumbers.forEach((number, index) => { if (number !== index + 1) issue(problems, "error", `Task IDs must be gap-free: expected TASK-${String(index + 1).padStart(3, "0")}, found TASK-${String(number).padStart(3, "0")}`); });
   const counts = { backlog: 0, ready: 0, in_progress: 0, review: 0, done: 0, cancelled: 0 };
 
   for (const task of tasks) {
@@ -237,9 +284,15 @@ function checkTasks(root, problems) {
       counts[task.status]++;
     }
     if (!task.owner || task.owner.includes("Subagent id")) issue(problems, "warn", `${task.id} has no concrete Owner`);
+    if (!/^SPRINT-\d{3}$/.test(task.sprint)) issue(problems, "error", `${task.id} has invalid or missing Sprint: ${task.sprint || "(empty)"}`);
+    if (!Number.isInteger(task.sprintOrder) || task.sprintOrder < 1) issue(problems, "error", `${task.id} has invalid Sprint order: ${task.sprintOrder || "(empty)"}`);
     if (!task.touched.length && ["ready", "in_progress", "review"].includes(task.status)) {
       issue(problems, "warn", `${task.id} is ${task.status} but Files touched is empty`);
     }
+    const testable = task.testLevel && !/^none\b/i.test(task.testLevel);
+    const missingReport = !task.testReport || task.testReport === "—" || task.testReport.includes("lead/test-reports/...");
+    if (task.status === "done" && testable && missingReport) issue(problems, "error", `${task.id} is done with test level ${task.testLevel} but has no linked test report`);
+    else if (task.status === "review" && testable && missingReport) issue(problems, "warn", `${task.id} is in review and still needs a linked test report`);
   }
 
   const projectState = readText(path.join(root, "lead/ProjectState.md"));
@@ -272,6 +325,90 @@ function checkTasks(root, problems) {
   return tasks;
 }
 
+function parsePlanItems(root) {
+  return readText(path.join(root, "lead/PROJECT_PLAN.md")).split(/\r?\n/).map((line) => {
+    const cols = line.split("|").map((col) => col.trim()).filter(Boolean);
+    if (!/^\d+$/.test(cols[0] || "") || !/^PLAN-\d{3}$/i.test(cols[1] || "")) return null;
+    return { order: Number(cols[0]), id: cols[1].toUpperCase(), status: cols[3] };
+  }).filter(Boolean);
+}
+
+function checkSprints(root, tasks, problems) {
+  const dir = path.join(root, "lead/sprints");
+  const files = fs.existsSync(dir) ? fs.readdirSync(dir).filter((file) => /^SPRINT-\d{3}\.md$/i.test(file)).sort() : [];
+  const sprints = files.map((file) => parseSprint(path.join(dir, file))).sort((a, b) => a.sequence - b.sequence);
+  sprints.forEach((sprint, index) => {
+    const expected = index + 1;
+    if (sprint.id !== `SPRINT-${String(expected).padStart(3, "0")}` || sprint.sequence !== expected) issue(problems, "error", `Sprint IDs/sequences must be gap-free at position ${expected}: found ${sprint.id} sequence ${sprint.sequence}`);
+    if (!VALID_SPRINT_STATUSES.has(sprint.status)) issue(problems, "error", `${sprint.id} has invalid Status: ${sprint.status || "(empty)"}`);
+    if (!VALID_SPRINT_TYPES.has(sprint.type)) issue(problems, "error", `${sprint.id} has invalid Type: ${sprint.type || "(empty)"}`);
+    if (!new Set(["plan", "research"]).has(sprint.source)) issue(problems, "error", `${sprint.id} has invalid Source: ${sprint.source || "(empty)"}`);
+    if (sprint.source === "research") {
+      const source = path.isAbsolute(sprint.sourceRef) ? sprint.sourceRef : path.join(root, sprint.sourceRef);
+      if (!sprint.sourceRef || !fs.existsSync(source)) issue(problems, "error", `${sprint.id} research source does not exist: ${sprint.sourceRef || "(empty)"}`);
+    }
+    const sprintTasks = tasks.filter((task) => task.sprint === sprint.id).sort((a, b) => a.sprintOrder - b.sprintOrder);
+    sprintTasks.forEach((task, taskIndex) => {
+      if (task.sprintOrder !== taskIndex + 1) issue(problems, "error", `${sprint.id} task order must be contiguous: expected ${taskIndex + 1}, found ${task.sprintOrder} on ${task.id}`);
+      const dependencies = (task.blockedBy.match(/TASK-\d{3}/gi) || []).map((id) => id.toUpperCase());
+      for (const dependencyId of dependencies) {
+        const dependency = tasks.find((candidate) => candidate.id === dependencyId);
+        if (!dependency) issue(problems, "error", `${task.id} depends on missing ${dependencyId}`);
+        else if (dependency.sprint === task.sprint && dependency.sprintOrder >= task.sprintOrder) issue(problems, "error", `${task.id} dependency ${dependencyId} must appear earlier in ${task.sprint}`);
+      }
+    });
+    if (sprint.status === "completed") {
+      if (!sprintTasks.length) issue(problems, "error", `${sprint.id} is completed but has no tasks`);
+      const open = sprintTasks.filter((task) => !["done", "cancelled"].includes(task.status));
+      if (open.length) issue(problems, "error", `${sprint.id} is completed but has open tasks: ${open.map((task) => task.id).join(", ")}`);
+    }
+  });
+  if (sprints.filter((sprint) => sprint.status === "active").length > 1) issue(problems, "error", "Only one sprint may be active");
+  const active = sprints.find((sprint) => sprint.status === "active");
+  if (active) {
+    if (!tasks.some((task) => task.sprint === active.id)) issue(problems, "error", `${active.id} is active but has no tasks`);
+    const earlier = sprints.filter((sprint) => sprint.sequence < active.sequence && !["completed", "cancelled"].includes(sprint.status));
+    if (earlier.length) issue(problems, "error", `${active.id} is active before earlier sprints are closed: ${earlier.map((sprint) => sprint.id).join(", ")}`);
+  }
+  for (const task of tasks) {
+    const sprint = sprints.find((candidate) => candidate.id === task.sprint);
+    if (task.sprint && !sprint) issue(problems, "error", `${task.id} references missing sprint ${task.sprint}`);
+    if (sprint && ["in_progress", "review"].includes(task.status) && sprint.status !== "active") issue(problems, "error", `${task.id} is ${task.status} while parent ${sprint.id} is ${sprint.status}`);
+  }
+  const planItems = parsePlanItems(root);
+  planItems.sort((a, b) => a.order - b.order).forEach((item, index) => {
+    const expected = index + 1;
+    if (item.order !== expected || item.id !== `PLAN-${String(expected).padStart(3, "0")}`) issue(problems, "error", `Project plan must be gap-free at order ${expected}: found ${item.id} order ${item.order}`);
+    if (!["planned", "in_progress", "done", "deferred", "cancelled"].includes(item.status)) issue(problems, "error", `${item.id} has invalid plan status: ${item.status || "(empty)"}`);
+  });
+  const planIds = new Set(planItems.map((item) => item.id));
+  for (const sprint of sprints.filter((candidate) => candidate.source === "plan")) {
+    const refs = sprint.sourceRef.split(",").map((value) => value.trim().toUpperCase()).filter(Boolean);
+    if (!refs.length || refs.some((id) => !planIds.has(id))) issue(problems, "error", `${sprint.id} has invalid plan source reference: ${sprint.sourceRef || "(empty)"}`);
+  }
+  const unfinished = planItems.filter((item) => ["planned", "in_progress"].includes(item.status)).sort((a, b) => a.order - b.order);
+  const nextOpenSprint = sprints.find((sprint) => ["planned", "active"].includes(sprint.status));
+  if (unfinished.length && nextOpenSprint?.source === "research") issue(problems, "error", `${nextOpenSprint.id} is research-sourced while unfinished plan item ${unfinished[0].id} remains`);
+  if (unfinished.length && nextOpenSprint?.source === "plan" && !nextOpenSprint.sourceRef.split(",").map((value) => value.trim().toUpperCase()).includes(unfinished[0].id)) issue(problems, "error", `${nextOpenSprint.id} skips earliest unfinished plan item ${unfinished[0].id}`);
+  const registryText = readText(path.join(root, "lead/SPRINTS.md"));
+  const registryBlock = registryText.match(/<!-- SPRINT_REGISTRY_START -->([\s\S]*?)<!-- SPRINT_REGISTRY_END -->/)?.[1] ?? "";
+  const registryIds = registryBlock.split(/\r?\n/).map((line) => line.match(/^\|\s*\d+\s*\|\s*(SPRINT-\d{3})\s*\|/i)?.[1]?.toUpperCase()).filter(Boolean);
+  if (registryIds.join(",") !== sprints.map((sprint) => sprint.id).join(",")) issue(problems, "error", "SPRINTS.md registry is out of sync; run agent-kit.mjs sprint sync");
+  const expectedCurrent = active?.id || "none";
+  const registryCurrent = registryText.match(/\*\*Current sprint:\*\*\s*([^\r\n]+)/i)?.[1]?.trim();
+  if (registryCurrent !== expectedCurrent) issue(problems, "error", `SPRINTS.md current sprint mismatch: expected ${expectedCurrent}, found ${registryCurrent || "empty"}`);
+  const expectedNext = `SPRINT-${String(sprints.length + 1).padStart(3, "0")}`;
+  const registryNext = registryText.match(/\*\*Next sprint id:\*\*\s*(SPRINT-\d{3})/i)?.[1];
+  if (registryNext !== expectedNext) issue(problems, "error", `SPRINTS.md next id mismatch: expected ${expectedNext}, found ${registryNext || "empty"}`);
+  const projectState = readText(path.join(root, "lead/ProjectState.md"));
+  const sprintSummary = projectState.match(/## Sprint summary([\s\S]*?)(?=\n---|\n## |$)/i)?.[1] ?? "";
+  for (const status of VALID_SPRINT_STATUSES) {
+    const recorded = Number(sprintSummary.match(new RegExp(`^\\|\\s*${status}\\s*\\|\\s*(\\d+)`, "im"))?.[1]);
+    const actual = sprints.filter((sprint) => sprint.status === status).length;
+    if (recorded !== actual) issue(problems, "error", `ProjectState sprint count mismatch for ${status}: has ${Number.isNaN(recorded) ? "missing" : recorded}, sprint files have ${actual}`);
+  }
+}
+
 function checkGitPolicy(root, config, tasks, problems, skipGit) {
   if (skipGit) return;
   const changed = getGitChangedFiles(root);
@@ -291,7 +428,41 @@ function checkGitPolicy(root, config, tasks, problems, skipGit) {
         `Changed code file is not listed in any in_progress/review task Files touched: ${file}`
       );
     }
+    const pathOwner = Object.entries(config.ownership ?? {}).find(([, paths]) => isUnderAnyPath(file, paths || []))?.[0];
+    const covering = active.filter((task) => pathCoveredByTask(file, [task]));
+    if (pathOwner && covering.length && !covering.some((task) => task.owner === pathOwner)) issue(problems, "error", `Changed file ${file} is owned by ${pathOwner}, but covering task owner differs`);
   }
+}
+
+function checkLessons(root, problems) {
+  const inbox = readText(path.join(root, "lead/LESSONS_INBOX.md"));
+  for (const line of inbox.split(/\r?\n/)) {
+    const m = line.match(/^\|\s*(L-\d{3})\s*\|.*\|\s*([^|]+)\s*\|\s*$/i);
+    if (m && !["proposed", "verified", "promoted", "rejected"].includes(m[2].trim())) issue(problems, "error", `${m[1]} has invalid lesson status: ${m[2].trim()}`);
+  }
+}
+
+function checkTestQueue(root, problems) {
+  const queue = readText(path.join(root, "lead/TEST_QUEUE.md"));
+  const seenPending = new Set();
+  for (const line of queue.split(/\r?\n/)) {
+    const cols = line.split("|").map((col) => col.trim()).filter(Boolean);
+    if (!/^TASK-\d{3}$/i.test(cols[0] || "")) continue;
+    const status = cols[5];
+    if (!["pending", "report_created", "waived", "closed"].includes(status)) issue(problems, "error", `${cols[0]} has invalid test queue status: ${status || "empty"}`);
+    if (status === "pending" && seenPending.has(cols[0])) issue(problems, "error", `${cols[0]} has duplicate pending test queue rows`);
+    if (status === "pending") seenPending.add(cols[0]);
+  }
+}
+
+function checkAutopilot(root, config, tasks, problems) {
+  const state = readJson(path.join(root, "lead/AUTOPILOT.json"));
+  if (!state) return issue(problems, "error", "Missing or invalid lead/AUTOPILOT.json");
+  if (!["idle", "running", "stopped", "blocked"].includes(state.status)) issue(problems, "error", `Invalid autopilot status: ${state.status || "empty"}`);
+  if (config?.autopilot?.allowPush === true) issue(problems, "error", "autopilot.allowPush must be false; remote pushes require explicit user authorization");
+  if (state.status === "running" && config?.autopilot?.enabled === false) issue(problems, "error", "Autopilot state is running while config disables autopilot");
+  if (state.stopRequested && state.status === "running") issue(problems, "warn", "Autopilot stop is requested; lead must stop before the next action");
+  if (state.currentTask && !tasks.some((task) => task.id === state.currentTask)) issue(problems, "error", `Autopilot references missing task ${state.currentTask}`);
 }
 
 function main() {
@@ -308,7 +479,11 @@ function main() {
   checkHooks(root, problems);
   checkPlaceholders(root, problems);
   const tasks = checkTasks(root, problems);
+  checkSprints(root, tasks, problems);
   if (config) checkGitPolicy(root, config, tasks, problems, args.skipGit);
+  checkLessons(root, problems);
+  checkTestQueue(root, problems);
+  checkAutopilot(root, config, tasks, problems);
 
   const errors = problems.filter((p) => p.severity === "error");
   const warnings = problems.filter((p) => p.severity === "warn");

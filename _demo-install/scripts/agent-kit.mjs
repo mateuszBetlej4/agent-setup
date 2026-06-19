@@ -1,0 +1,554 @@
+#!/usr/bin/env node
+/** Deterministic lifecycle helpers used by Agent-Setup slash commands. */
+import fs from "fs";
+import path from "path";
+import { fileURLToPath } from "url";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const TASKS = path.join(ROOT, "lead", "tasks");
+const SPRINTS = path.join(ROOT, "lead", "sprints");
+const REPORTS = path.join(ROOT, "lead", "test-reports");
+const AUTOPILOT = path.join(ROOT, "lead", "AUTOPILOT.json");
+const VALID = new Set(["backlog", "ready", "in_progress", "review", "done", "cancelled"]);
+const VALID_SPRINT = new Set(["planned", "active", "completed", "cancelled"]);
+const VALID_SPRINT_TYPES = new Set(["delivery", "improvement", "refactor", "quality", "research", "maintenance"]);
+
+function fail(message) { console.error(`ERROR: ${message}`); process.exit(1); }
+function read(file) { try { return fs.readFileSync(file, "utf8"); } catch { return ""; } }
+function write(file, text) { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text, "utf8"); }
+function writeJsonAtomic(file, value) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const temporary = `${file}.tmp-${process.pid}`;
+  fs.writeFileSync(temporary, `${JSON.stringify(value, null, 2)}\n`, "utf8");
+  fs.renameSync(temporary, file);
+}
+function today() { return new Date().toISOString().slice(0, 10); }
+function stamp() { return new Date().toISOString().replace(/[:.]/g, "-"); }
+function slug(text) { return text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60) || "item"; }
+function arg(name, fallback = "") { const i = process.argv.indexOf(`--${name}`); return i >= 0 ? process.argv[i + 1] ?? fallback : fallback; }
+function taskFiles() { return fs.existsSync(TASKS) ? fs.readdirSync(TASKS).filter((f) => /^TASK-\d{3}\.md$/i.test(f)).sort() : []; }
+function sprintFiles() { return fs.existsSync(SPRINTS) ? fs.readdirSync(SPRINTS).filter((f) => /^SPRINT-\d{3}\.md$/i.test(f)).sort() : []; }
+function field(text, name) { return text.match(new RegExp(`\\|\\s*\\*\\*${name}\\*\\*\\s*\\|\\s*([^|]+?)\\s*\\|`, "i"))?.[1]?.replace(/^`|`$/g, "").trim() ?? ""; }
+function replaceField(text, name, value) {
+  const re = new RegExp(`(\\|\\s*\\*\\*${name}\\*\\*\\s*\\|)\\s*[^|]+?(\\s*\\|)`, "i");
+  if (!re.test(text)) fail(`Record is missing field: ${name}`);
+  return text.replace(re, `$1 \`${value}\` $2`);
+}
+function ensureFieldAfter(text, afterName, name, value) {
+  if (new RegExp(`\\|\\s*\\*\\*${name}\\*\\*\\s*\\|`, "i").test(text)) return replaceField(text, name, value);
+  const re = new RegExp(`(^\\|\\s*\\*\\*${afterName}\\*\\*\\s*\\|[^\\r\\n]+$)`, "im");
+  if (!re.test(text)) fail(`Cannot insert ${name}; missing ${afterName}`);
+  return text.replace(re, `$1\n| **${name}** | \`${value}\` |`);
+}
+function getSprint(id) {
+  const normalized = String(id).toUpperCase();
+  if (!/^SPRINT-\d{3}$/.test(normalized)) fail(`Invalid sprint id: ${id}`);
+  const file = path.join(SPRINTS, `${normalized}.md`);
+  if (!fs.existsSync(file)) fail(`Sprint not found: ${normalized}`);
+  return { id: normalized, file, text: read(file) };
+}
+function getTask(id) {
+  const normalized = String(id).toUpperCase();
+  if (!/^TASK-\d{3}$/.test(normalized)) fail(`Invalid task id: ${id}`);
+  const file = path.join(TASKS, `${normalized}.md`);
+  if (!fs.existsSync(file)) fail(`Task not found: ${normalized}`);
+  return { id: normalized, file, text: read(file) };
+}
+function appendLog(text, agent, entry) {
+  const row = `| ${new Date().toISOString()} | ${agent} | ${entry.replace(/\|/g, "\\|")} |`;
+  const marker = "|-----------|-------|-------|";
+  return text.includes(marker) ? text.replace(marker, `${marker}\n${row}`) : `${text.trim()}\n\n${row}\n`;
+}
+function appendDecision(decision, rationale, reference) {
+  const file = path.join(ROOT, "lead", "DecisionLog.md");
+  let text = read(file);
+  if (!text) return;
+  const numbers = [...text.matchAll(/^\|\s*D-(\d{3})\s*\|/gm)].map((match) => Number(match[1]));
+  const id = `D-${String(Math.max(0, ...numbers) + 1).padStart(3, "0")}`;
+  const row = `| ${id} | ${today()} | ${decision.replace(/\|/g, "\\|")} | ${rationale.replace(/\|/g, "\\|")} | ${reference} |`;
+  const marker = "|----|------|----------|-----------|-------------|";
+  text = text.includes(marker) ? text.replace(marker, `${marker}\n${row}`) : `${text.trim()}\n${row}\n`;
+  write(file, text);
+}
+function updateTestQueue(taskId, status, note) {
+  const file = path.join(ROOT, "lead", "TEST_QUEUE.md");
+  if (!fs.existsSync(file)) return;
+  const text = read(file);
+  const lines = text.split(/\r?\n/);
+  let changed = false;
+  const updated = lines.map((line) => {
+    if (!new RegExp(`^\\|\\s*${taskId}\\s*\\|`, "i").test(line) || !/\|\s*pending\s*\|\s*$/i.test(line)) return line;
+    changed = true;
+    const cols = line.split("|");
+    cols[5] = ` ${note} `;
+    cols[6] = ` ${status} `;
+    return cols.join("|");
+  });
+  if (changed) write(file, updated.join("\n"));
+}
+function syncProjectState() {
+  const file = path.join(ROOT, "lead", "ProjectState.md");
+  let text = read(file);
+  if (!text) return;
+  const tasks = taskFiles().map((name) => {
+    const taskText = read(path.join(TASKS, name));
+    return { id: name.slice(0, -3), status: field(taskText, "Status") };
+  });
+  for (const status of VALID) {
+    const count = tasks.filter((task) => task.status === status).length;
+    const re = new RegExp(`(^\\|\\s*${status}\\s*\\|)\\s*\\d+(\\s*\\|)`, "im");
+    if (re.test(text)) text = text.replace(re, `$1 ${count}$2`);
+  }
+  const ready = taskRecords().filter((task) => task.status === "ready").sort((a, b) => a.sprint.localeCompare(b.sprint) || a.order - b.order).map((task) => task.id).join(", ") || "(none)";
+  text = text.replace(/\*\*Next ready tasks:\*\*[^\r\n]*/i, `**Next ready tasks:** ${ready}`);
+  text = text.replace(/\*\*Last updated:\*\*[^\r\n]*/i, `**Last updated:** ${today()}`);
+  const sprints = sprintFiles().map((name) => ({ id: name.slice(0, -3), status: field(read(path.join(SPRINTS, name)), "Status") }));
+  for (const status of VALID_SPRINT) {
+    const count = sprints.filter((sprint) => sprint.status === status).length;
+    const section = text.match(/## Sprint summary[\s\S]*?(?=\n---|\n## |$)/i)?.[0] ?? "";
+    const updated = section.replace(new RegExp(`(^\\|\\s*${status}\\s*\\|)\\s*\\d+(\\s*\\|)`, "im"), `$1 ${count}$2`);
+    if (section && updated !== section) text = text.replace(section, updated);
+  }
+  const current = sprints.find((sprint) => sprint.status === "active")?.id || "none";
+  const nextSprint = `SPRINT-${String(Math.max(0, ...sprints.map((sprint) => Number(sprint.id.slice(-3)))) + 1).padStart(3, "0")}`;
+  text = text.replace(/\*\*Current sprint:\*\*[^\r\n]*/i, `**Current sprint:** ${current}`);
+  text = text.replace(/\*\*Next sprint:\*\*[^\r\n]*/i, `**Next sprint:** ${nextSprint}`);
+  text = text.replace(/(^\|\s*Current sprint\s*\|)\s*[^|]+(\|)/im, `$1 ${current} $2`);
+  write(file, text);
+}
+function taskRecords() {
+  return taskFiles().map((name) => {
+    const file = path.join(TASKS, name);
+    const text = read(file);
+    return { id: name.slice(0, -3), file, text, sprint: field(text, "Sprint"), order: Number(field(text, "Sprint order")), status: field(text, "Status"), owner: field(text, "Owner"), goal: text.match(/## Goal\s*([\s\S]*?)(?=\n---|\n## )/i)?.[1]?.trim().replace(/\r?\n/g, " ") ?? "", blockedBy: field(text, "Blocked by") };
+  });
+}
+function syncSprintTasks(sprintId) {
+  const sprint = getSprint(sprintId);
+  const rows = taskRecords().filter((task) => task.sprint === sprint.id).sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));
+  const table = [
+    "| Order | Task | Status | Owner | Goal | Depends on |",
+    "|-------|------|--------|-------|------|------------|",
+    ...(rows.length ? rows.map((task) => `| ${task.order} | ${task.id} | ${task.status} | ${task.owner} | ${task.goal.replace(/\|/g, "\\|")} | ${task.blockedBy || "—"} |`) : ["| — | — | — | — | — | — |"]),
+  ].join("\n");
+  const text = sprint.text.replace(/<!-- SPRINT_TASKS_START -->[\s\S]*?<!-- SPRINT_TASKS_END -->/, `<!-- SPRINT_TASKS_START -->\n${table}\n<!-- SPRINT_TASKS_END -->`);
+  write(sprint.file, text);
+}
+function syncSprintRegistry() {
+  const records = sprintFiles().map((name) => {
+    const text = read(path.join(SPRINTS, name));
+    return { id: name.slice(0, -3), sequence: Number(field(text, "Sequence")), status: field(text, "Status"), type: field(text, "Type"), source: field(text, "Source"), goal: text.match(/## Goal\s*([\s\S]*?)(?=\n## |\n---)/i)?.[1]?.trim().replace(/\r?\n/g, " ") ?? "" };
+  }).sort((a, b) => a.sequence - b.sequence);
+  const file = path.join(ROOT, "lead", "SPRINTS.md");
+  let text = read(file);
+  if (!text) return;
+  const rows = records.length ? records.map((sprint) => `| ${sprint.sequence} | ${sprint.id} | ${sprint.status} | ${sprint.type} | ${sprint.source} | ${sprint.goal.replace(/\|/g, "\\|")} |`) : ["| — | — | — | — | — | — |"];
+  const table = ["| Sequence | Sprint | Status | Type | Source | Goal |", "|----------|--------|--------|------|--------|------|", ...rows].join("\n");
+  const current = records.find((sprint) => sprint.status === "active")?.id || "none";
+  const next = `SPRINT-${String(Math.max(0, ...records.map((sprint) => sprint.sequence)) + 1).padStart(3, "0")}`;
+  text = text.replace(/<!-- SPRINT_REGISTRY_START -->[\s\S]*?<!-- SPRINT_REGISTRY_END -->/, `<!-- SPRINT_REGISTRY_START -->\n${table}\n<!-- SPRINT_REGISTRY_END -->`);
+  text = text.replace(/\*\*Current sprint:\*\*[^\r\n]*/i, `**Current sprint:** ${current}`);
+  text = text.replace(/\*\*Next sprint id:\*\*[^\r\n]*/i, `**Next sprint id:** ${next}`);
+  text = text.replace(/\*\*Last synchronized:\*\*[^\r\n]*/i, `**Last synchronized:** ${today()}`);
+  write(file, text);
+  syncProjectState();
+}
+function planItems() {
+  const file = path.join(ROOT, "lead", "PROJECT_PLAN.md");
+  return read(file).split(/\r?\n/).map((line) => {
+    const cols = line.split("|").map((col) => col.trim()).filter(Boolean);
+    if (!/^\d+$/.test(cols[0] || "") || !/^PLAN-\d{3}$/i.test(cols[1] || "")) return null;
+    return { order: Number(cols[0]), id: cols[1].toUpperCase(), outcome: cols[2], status: cols[3], targetSprint: cols[4], line };
+  }).filter(Boolean).sort((a, b) => a.order - b.order);
+}
+function projectConfig() {
+  try { return JSON.parse(read(path.join(ROOT, "agent-project.config.json"))); } catch { return {}; }
+}
+function autopilotState() {
+  try { return JSON.parse(read(AUTOPILOT)); } catch { return { version: 1, status: "idle", stopRequested: false, cycle: 0 }; }
+}
+function appendAutopilotLog(event, state, detail = {}) {
+  const file = path.join(ROOT, "lead", "runs", "autopilot.jsonl");
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.appendFileSync(file, `${JSON.stringify({ ts: new Date().toISOString(), event, status: state.status, cycle: state.cycle, ...detail })}\n`, "utf8");
+}
+function saveAutopilot(state, event, detail = {}) {
+  state.lastHeartbeat = new Date().toISOString();
+  writeJsonAtomic(AUTOPILOT, state);
+  appendAutopilotLog(event, state, detail);
+  return state;
+}
+function autopilotStart() {
+  const config = projectConfig().autopilot || {};
+  if (config.enabled === false) fail("Autopilot is disabled in agent-project.config.json");
+  if (config.allowPush === true) fail("autopilot.allowPush must remain false; remote mutation requires explicit user action");
+  const state = autopilotState();
+  state.status = "running";
+  state.stopRequested = false;
+  state.startedAt = new Date().toISOString();
+  state.stoppedAt = null;
+  state.blocker = null;
+  state.cycle = 0;
+  state.lastOutcome = null;
+  state.startedBy = arg("by", "user");
+  saveAutopilot(state, "start");
+  console.log(JSON.stringify(state, null, 2));
+}
+function autopilotStop() {
+  const state = autopilotState();
+  state.stopRequested = true;
+  state.status = "stopped";
+  state.stoppedAt = new Date().toISOString();
+  state.currentAction = null;
+  saveAutopilot(state, "stop", { reason: arg("reason", "user requested stop") });
+  console.log(JSON.stringify(state, null, 2));
+}
+function autopilotBlock() {
+  const state = autopilotState();
+  state.status = "blocked";
+  state.blocker = arg("reason", "unspecified blocker");
+  state.currentAction = null;
+  saveAutopilot(state, "blocked", { reason: state.blocker });
+  console.log(JSON.stringify(state, null, 2));
+}
+function dependenciesSatisfied(task, tasks) {
+  const ids = (task.blockedBy.match(/TASK-\d{3}/gi) || []).map((id) => id.toUpperCase());
+  return ids.every((id) => ["done", "cancelled"].includes(tasks.find((candidate) => candidate.id === id)?.status));
+}
+function pendingDecisionFor(targets) {
+  const wanted = new Set(["all", "autopilot", ...targets.filter(Boolean).map((value) => value.toUpperCase())]);
+  for (const line of read(path.join(ROOT, "lead", "PENDING_DECISIONS.md")).split(/\r?\n/)) {
+    const cols = line.split("|").map((col) => col.trim()).filter(Boolean);
+    if (!/^PD-\d{3}$/i.test(cols[0] || "") || String(cols[6] || "pending").toLowerCase() === "resolved") continue;
+    const blocks = String(cols[4] || "").split(",").map((value) => value.trim().toUpperCase());
+    if (blocks.some((value) => wanted.has(value.toLowerCase()) || wanted.has(value))) return { id: cols[0].toUpperCase(), question: cols[1], blocks: cols[4] };
+  }
+  return null;
+}
+function selectAutopilotAction({ persist = true } = {}) {
+  const state = autopilotState();
+  if (state.status !== "running" || state.stopRequested) return { action: "stop", reason: state.stopRequested ? "stop requested" : `autopilot is ${state.status}` };
+  const fullConfig = projectConfig();
+  const config = fullConfig.autopilot || {};
+  const sprints = sprintFiles().map((name) => {
+    const text = read(path.join(SPRINTS, name));
+    return { id: name.slice(0, -3), sequence: Number(field(text, "Sequence")), status: field(text, "Status"), source: field(text, "Source") };
+  }).sort((a, b) => a.sequence - b.sequence);
+  const tasks = taskRecords().sort((a, b) => a.sprint.localeCompare(b.sprint) || a.order - b.order);
+  const active = sprints.find((sprint) => sprint.status === "active");
+  let selected;
+  if (fullConfig.fleet?.status !== "ready") {
+    selected = { action: "build_fleet", reason: `fleet is ${fullConfig.fleet?.status || "pending"}` };
+  } else if (active) {
+    const activeTasks = tasks.filter((task) => task.sprint === active.id);
+    const review = activeTasks.find((task) => task.status === "review");
+    const inProgress = activeTasks.find((task) => task.status === "in_progress");
+    const ready = activeTasks.find((task) => task.status === "ready" && dependenciesSatisfied(task, tasks));
+    const backlog = activeTasks.find((task) => task.status === "backlog" && dependenciesSatisfied(task, tasks));
+    if (review && config.allowTestingAndClosure === false) selected = { action: "block", sprint: active.id, task: review.id, reason: "testing/closure is disabled in autopilot config" };
+    else if (review) selected = { action: "test_and_review_task", sprint: active.id, task: review.id, reason: "review work has priority" };
+    else if (inProgress) selected = { action: "continue_or_recover_task", sprint: active.id, task: inProgress.id, reason: "task is already in progress" };
+    else if (ready && config.allowDelegation !== false) selected = { action: "delegate_task", sprint: active.id, task: ready.id, reason: "next dependency-ready task by sprint order" };
+    else if (backlog && config.allowTaskCreation !== false) selected = { action: "prepare_task", sprint: active.id, task: backlog.id, reason: "next ordered backlog task needs readiness" };
+    else if (activeTasks.length && activeTasks.every((task) => ["done", "cancelled"].includes(task.status))) selected = { action: "close_sprint", sprint: active.id, reason: "all sprint tasks are reconciled" };
+    else selected = { action: "resolve_blocker", sprint: active.id, reason: "active sprint has no executable task" };
+  } else {
+    const planned = sprints.find((sprint) => sprint.status === "planned");
+    if (planned) {
+      const plannedTasks = tasks.filter((task) => task.sprint === planned.id);
+      selected = plannedTasks.length
+        ? { action: "start_sprint", sprint: planned.id, reason: "next planned sprint has groomed tasks" }
+        : config.allowTaskCreation === false
+          ? { action: "block", sprint: planned.id, reason: "task creation is disabled in autopilot config" }
+          : { action: "groom_sprint_tasks", sprint: planned.id, reason: "planned sprint has no ordered tasks" };
+    } else {
+      const remaining = planItems().filter((item) => ["planned", "in_progress"].includes(item.status)).sort((a, b) => a.order - b.order);
+      selected = config.allowSprintGrooming === false
+        ? { action: "block", reason: "sprint grooming is disabled in autopilot config" }
+        : remaining.length
+        ? { action: "groom_sprint_from_plan", planItem: remaining[0].id, reason: "earliest unfinished plan outcome" }
+        : config.allowResearchAfterPlan === false
+          ? { action: "block", reason: "plan exhausted and post-plan research is disabled" }
+          : { action: "groom_sprint_from_research", reason: "plan exhausted; research next evidence-backed increment" };
+    }
+  }
+  const decision = pendingDecisionFor([selected.sprint, selected.task]);
+  if (decision) selected = { action: "block", sprint: selected.sprint, task: selected.task, reason: `pending decision ${decision.id} blocks ${decision.blocks}: ${decision.question}` };
+  if (persist) {
+    state.currentAction = selected.action;
+    state.currentSprint = selected.sprint || null;
+    state.currentTask = selected.task || null;
+    saveAutopilot(state, "select", selected);
+  }
+  return selected;
+}
+function autopilotNext() {
+  const selected = selectAutopilotAction();
+  console.log(JSON.stringify(selected, null, 2));
+}
+function autopilotCheckpoint() {
+  const state = autopilotState();
+  state.cycle = Number(state.cycle || 0) + 1;
+  state.lastOutcome = arg("outcome", "completed checkpoint");
+  state.currentAction = null;
+  state.currentSprint = arg("sprint", state.currentSprint || "") || null;
+  state.currentTask = arg("task", state.currentTask || "") || null;
+  saveAutopilot(state, "checkpoint", { action: arg("action", "unknown"), outcome: state.lastOutcome, sprint: state.currentSprint, task: state.currentTask });
+  console.log(JSON.stringify(state, null, 2));
+}
+function autopilotStatus() {
+  console.log(JSON.stringify({ state: autopilotState(), next: selectAutopilotAction({ persist: false }) }, null, 2));
+}
+function updatePlanItems(ids, status, sprintId) {
+  const file = path.join(ROOT, "lead", "PROJECT_PLAN.md");
+  let text = read(file);
+  const wanted = new Set(ids);
+  const lines = text.split(/\r?\n/).map((line) => {
+    const cols = line.split("|");
+    if (cols.length < 7 || !wanted.has(cols[2]?.trim().toUpperCase())) return line;
+    cols[4] = ` ${status} `;
+    cols[5] = ` ${sprintId} `;
+    return cols.join("|");
+  });
+  text = lines.join("\n").replace(/\*\*Last reviewed:\*\*[^\r\n]*/i, `**Last reviewed:** ${today()}`);
+  write(file, text);
+}
+function sprintNew() {
+  const title = arg("title");
+  const goal = arg("goal");
+  const type = arg("type", "delivery");
+  const source = arg("source");
+  const sourceRef = arg("source-ref");
+  if (!title || !goal) fail("--title and --goal are required");
+  if (!VALID_SPRINT_TYPES.has(type)) fail(`Invalid sprint type: ${type}`);
+  if (!new Set(["plan", "research"]).has(source)) fail("--source must be plan or research");
+  if (!sourceRef) fail("--source-ref is required");
+  if (source === "research" && !fs.existsSync(path.join(ROOT, sourceRef))) fail(`Research source does not exist: ${sourceRef}`);
+  const remainingPlan = planItems().filter((item) => ["planned", "in_progress"].includes(item.status));
+  const planRefs = sourceRef.split(",").map((value) => value.trim().toUpperCase()).filter(Boolean);
+  if (source === "plan") {
+    const known = new Set(planItems().map((item) => item.id));
+    if (!planRefs.length || planRefs.some((id) => !known.has(id))) fail(`Unknown plan source reference: ${sourceRef}`);
+    if (remainingPlan.length && !planRefs.includes(remainingPlan[0].id)) fail(`Next sprint must include the earliest unfinished plan item: ${remainingPlan[0].id}`);
+  }
+  if (source === "research" && remainingPlan.length) fail(`Plan still has unfinished work (${remainingPlan[0].id}); groom from the plan before expansion research`);
+  const sequence = Math.max(0, ...sprintFiles().map((name) => Number(name.match(/\d{3}/)[0]))) + 1;
+  const id = `SPRINT-${String(sequence).padStart(3, "0")}`;
+  let text = read(path.join(SPRINTS, "_TEMPLATE.md"));
+  if (!text) fail("Missing lead/sprints/_TEMPLATE.md");
+  text = text.replace("SPRINT-XXX: Title", `${id}: ${title}`);
+  text = replaceField(text, "Sequence", String(sequence));
+  text = replaceField(text, "Type", type);
+  text = replaceField(text, "Source", source);
+  text = replaceField(text, "Source reference", sourceRef);
+  text = replaceField(text, "Created", today());
+  text = text.replace("One measurable sprint outcome.", goal);
+  write(path.join(SPRINTS, `${id}.md`), text);
+  if (source === "plan") updatePlanItems(planRefs, "in_progress", id);
+  appendDecision(`Create ${id}: ${title}`, `Sprint source=${source}; goal=${goal}`, sourceRef);
+  syncSprintRegistry();
+  console.log(`${id} created: ${title}`);
+}
+function sprintStatus() {
+  const sprint = getSprint(arg("id"));
+  const status = arg("status");
+  if (!VALID_SPRINT.has(status)) fail(`Invalid sprint status: ${status}`);
+  const sequence = Number(field(sprint.text, "Sequence"));
+  const records = sprintFiles().map((name) => { const text = read(path.join(SPRINTS, name)); return { id: name.slice(0, -3), status: field(text, "Status"), sequence: Number(field(text, "Sequence")) }; });
+  if (status === "active") {
+    const other = records.find((record) => record.status === "active" && record.id !== sprint.id);
+    if (other) fail(`${other.id} is already active`);
+    const earlier = records.find((record) => record.sequence < sequence && !["completed", "cancelled"].includes(record.status));
+    if (earlier) fail(`${earlier.id} must be completed or cancelled before ${sprint.id} starts`);
+    if (!taskRecords().some((task) => task.sprint === sprint.id)) fail(`${sprint.id} has no groomed tasks`);
+  }
+  if (status === "completed") {
+    const sprintTasks = taskRecords().filter((task) => task.sprint === sprint.id);
+    if (!sprintTasks.length) fail(`Cannot complete empty sprint ${sprint.id}`);
+    const open = sprintTasks.filter((task) => !["done", "cancelled"].includes(task.status));
+    if (open.length) fail(`Cannot complete ${sprint.id}; open tasks: ${open.map((task) => task.id).join(", ")}`);
+  }
+  let text = replaceField(sprint.text, "Status", status);
+  if (status === "active" && field(text, "Started") === "—") text = replaceField(text, "Started", today());
+  if (status === "completed") text = replaceField(text, "Completed", today());
+  write(sprint.file, text);
+  const source = field(text, "Source");
+  const refs = field(text, "Source reference").split(",").map((value) => value.trim().toUpperCase()).filter((value) => /^PLAN-\d{3}$/.test(value));
+  if (source === "plan" && status === "completed") updatePlanItems(refs, "done", sprint.id);
+  if (source === "plan" && status === "cancelled") updatePlanItems(refs, "planned", "—");
+  syncSprintRegistry();
+  console.log(`${sprint.id}: ${field(sprint.text, "Status")} -> ${status}`);
+}
+function taskNew() {
+  const title = arg("title");
+  const owner = arg("owner", "unassigned");
+  const priority = arg("priority", "P1");
+  const status = arg("status", owner === "unassigned" ? "backlog" : "ready");
+  const sprint = getSprint(arg("sprint"));
+  const sprintStatusValue = field(sprint.text, "Status");
+  if (!title) fail("--title is required");
+  if (!VALID.has(status)) fail(`Invalid status: ${status}`);
+  if (!["planned", "active"].includes(sprintStatusValue)) fail(`${sprint.id} does not accept new tasks while ${sprintStatusValue}`);
+  const sprintOrder = Math.max(0, ...taskRecords().filter((task) => task.sprint === sprint.id).map((task) => task.order || 0)) + 1;
+  const next = Math.max(0, ...taskFiles().map((f) => Number(f.match(/\d{3}/)[0]))) + 1;
+  const id = `TASK-${String(next).padStart(3, "0")}`;
+  let text = read(path.join(TASKS, "_TEMPLATE.md"));
+  if (!text) fail("Missing lead/tasks/_TEMPLATE.md");
+  text = text.replace("TASK-XXX: Title", `${id}: ${title}`);
+  text = replaceField(text, "Status", status);
+  text = replaceField(text, "Sprint", sprint.id);
+  text = replaceField(text, "Sprint order", String(sprintOrder));
+  text = replaceField(text, "Source", sprint.id);
+  text = replaceField(text, "Owner", owner);
+  text = replaceField(text, "Priority", priority);
+  text = replaceField(text, "Test level", arg("test-level", "unit"));
+  text = replaceField(text, "Blocked by", arg("blocked-by", "—"));
+  text = replaceField(text, "Blocks", arg("blocks", "—"));
+  text = replaceField(text, "Created", today());
+  text = text.replace("One sentence outcome.", arg("goal", title));
+  text = text.replace("| YYYY-MM-DD | lead | Task created |", `| ${new Date().toISOString()} | lead | Task created |`);
+  write(path.join(TASKS, `${id}.md`), text);
+  syncSprintTasks(sprint.id);
+  syncProjectState();
+  console.log(`${id} created in ${sprint.id} at order ${sprintOrder}: ${title}`);
+}
+function taskOrder() {
+  const task = getTask(arg("id"));
+  const sprintId = field(task.text, "Sprint");
+  const sprint = getSprint(sprintId);
+  if (!["planned", "active"].includes(field(sprint.text, "Status"))) fail(`Cannot reorder tasks in ${sprintId} while ${field(sprint.text, "Status")}`);
+  const position = Number(arg("position"));
+  const records = taskRecords().filter((record) => record.sprint === sprintId).sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));
+  if (!Number.isInteger(position) || position < 1 || position > records.length) fail(`--position must be between 1 and ${records.length}`);
+  const reordered = records.filter((record) => record.id !== task.id);
+  reordered.splice(position - 1, 0, records.find((record) => record.id === task.id));
+  const positions = new Map(reordered.map((record, index) => [record.id, index + 1]));
+  for (const record of reordered) {
+    const dependencies = (record.blockedBy.match(/TASK-\d{3}/gi) || []).map((id) => id.toUpperCase());
+    for (const dependency of dependencies) {
+      if (positions.has(dependency) && positions.get(dependency) >= positions.get(record.id)) fail(`Reorder would place dependency ${dependency} after ${record.id}`);
+    }
+  }
+  reordered.forEach((record, index) => write(record.file, replaceField(read(record.file), "Sprint order", String(index + 1))));
+  syncSprintTasks(sprintId);
+  console.log(`${task.id} moved to ${sprintId} order ${position}`);
+}
+function taskMigrate() {
+  const sprint = getSprint(arg("sprint"));
+  if (!["planned", "active"].includes(field(sprint.text, "Status"))) fail(`${sprint.id} cannot receive migrated tasks while ${field(sprint.text, "Status")}`);
+  const existing = taskRecords().filter((task) => task.sprint === sprint.id);
+  let order = Math.max(0, ...existing.map((task) => task.order || 0));
+  let migrated = 0;
+  for (const name of taskFiles()) {
+    const file = path.join(TASKS, name);
+    let text = read(file);
+    const currentSprint = field(text, "Sprint");
+    if (/^SPRINT-\d{3}$/.test(currentSprint)) continue;
+    order++;
+    text = ensureFieldAfter(text, "Status", "Sprint", sprint.id);
+    text = ensureFieldAfter(text, "Sprint", "Sprint order", String(order));
+    text = ensureFieldAfter(text, "Sprint order", "Source", sprint.id);
+    text = appendLog(text, "lead", `Migrated legacy task into ${sprint.id} at order ${order}`);
+    write(file, text);
+    migrated++;
+  }
+  syncSprintTasks(sprint.id);
+  syncSprintRegistry();
+  console.log(`Migrated ${migrated} legacy task(s) into ${sprint.id}`);
+}
+function taskStatus() {
+  const task = getTask(arg("id"));
+  const status = arg("status");
+  if (!VALID.has(status)) fail(`Invalid status: ${status}`);
+  const sprintId = field(task.text, "Sprint");
+  const sprint = getSprint(sprintId);
+  if (["in_progress", "review", "done"].includes(status) && field(sprint.text, "Status") !== "active") fail(`${task.id} cannot become ${status} while ${sprint.id} is ${field(sprint.text, "Status")}`);
+  const old = field(task.text, "Status");
+  let text = replaceField(task.text, "Status", status);
+  if (status === "done") text = replaceField(text, "Completed", today());
+  text = appendLog(text, arg("agent", "lead"), `Status ${old} -> ${status}${arg("note") ? `: ${arg("note")}` : ""}`);
+  write(task.file, text);
+  if (status === "done") updateTestQueue(task.id, "closed", "Lead review complete");
+  syncProjectState();
+  if (sprintId) syncSprintTasks(sprintId);
+  console.log(`${task.id}: ${old} -> ${status}`);
+}
+function reportNew() {
+  const task = getTask(arg("task"));
+  const file = path.join(REPORTS, `${task.id}-${stamp()}.md`);
+  const relative = path.relative(ROOT, file).replace(/\\/g, "/");
+  const content = `# Test report — ${task.id}\n\n**Date:** ${new Date().toISOString()}  \n**Tester:** ${arg("agent", "test-engineer")}  \n**Verdict:** \`pending\`\n\n## Scope\n\n${arg("scope", "Acceptance criteria and changed behavior for this task.")}\n\n## Environment\n\n- Commit/worktree: \n- Runtime: \n\n## Commands and results\n\n| Command | Result | Duration |\n|---------|--------|----------|\n| | | |\n\n## Acceptance criteria\n\n| Criterion | Pass | Evidence |\n|-----------|------|----------|\n| | | |\n\n## Failures / regressions\n\nNone recorded.\n\n## Tests added or changed\n\nNone.\n\n## Recommended follow-up tasks\n\nNone.\n`;
+  write(file, content);
+  let taskText = replaceField(task.text, "Test report", relative);
+  taskText = appendLog(taskText, arg("agent", "test-engineer"), `Created test report: ${relative}`);
+  write(task.file, taskText);
+  updateTestQueue(task.id, "report_created", `Report: ${relative}`);
+  console.log(relative);
+}
+function handoffArchive() {
+  const src = path.join(ROOT, "lead", "HANDOFF.md");
+  if (!fs.existsSync(src)) fail("Missing lead/HANDOFF.md");
+  const dest = path.join(ROOT, "lead", "runs", `HANDOFF-${stamp()}.md`);
+  write(dest, read(src));
+  console.log(path.relative(ROOT, dest).replace(/\\/g, "/"));
+}
+function status() {
+  const tasks = taskFiles().map((file) => { const text = read(path.join(TASKS, file)); return { id: file.slice(0, -3), sprint: field(text, "Sprint"), sprintOrder: Number(field(text, "Sprint order")), status: field(text, "Status"), owner: field(text, "Owner"), title: text.match(/^#\s+TASK-\d{3}:\s*(.+)$/m)?.[1] ?? "" }; });
+  const grouped = Object.fromEntries([...VALID].map((s) => [s, tasks.filter((t) => t.status === s)]));
+  const sprints = sprintFiles().map((file) => { const text = read(path.join(SPRINTS, file)); return { id: file.slice(0, -3), sequence: Number(field(text, "Sequence")), status: field(text, "Status"), type: field(text, "Type"), source: field(text, "Source") }; });
+  console.log(JSON.stringify({ generatedAt: new Date().toISOString(), currentSprint: sprints.find((sprint) => sprint.status === "active") || null, sprints, counts: Object.fromEntries(Object.entries(grouped).map(([k,v]) => [k,v.length])), tasks: grouped }, null, 2));
+}
+function briefing() {
+  const config = (() => { try { return JSON.parse(read(path.join(ROOT, "agent-project.config.json"))); } catch { return {}; } })();
+  const projectState = read(path.join(ROOT, "lead", "ProjectState.md"));
+  const handoff = read(path.join(ROOT, "lead", "HANDOFF.md"));
+  const queue = read(path.join(ROOT, "lead", "TEST_QUEUE.md"));
+  const lessons = read(path.join(ROOT, "lead", "LESSONS_INBOX.md"));
+  const pick = (text, re, fallback = "unknown") => text.match(re)?.[1]?.trim() ?? fallback;
+  const tasks = taskFiles().map((file) => { const text = read(path.join(TASKS, file)); return { id: file.slice(0, -3), status: field(text, "Status"), owner: field(text, "Owner"), title: text.match(/^#\s+TASK-\d{3}:\s*(.+)$/m)?.[1] ?? "" }; });
+  const pendingTests = queue.split(/\r?\n/).filter((line) => /^\|\s*TASK-\d{3}/i.test(line) && /\|\s*pending\s*\|\s*$/i.test(line)).map((line) => line.split("|")[1].trim());
+  const lessonProposals = lessons.split(/\r?\n/).filter((line) => /^\|\s*L-\d{3}/i.test(line) && /\|\s*proposed\s*\|\s*$/i.test(line)).map((line) => line.split("|")[1].trim());
+  const handoffSections = handoff.match(/## §1[\s\S]*?(?=\n## §2|$)/)?.[0] ?? "No handoff snapshot";
+  console.log(JSON.stringify({
+    generatedAt: new Date().toISOString(),
+    project: { name: config.projectName, slug: config.projectSlug, stack: config.stack, fleet: config.fleet },
+    autopilot: autopilotState(),
+    state: {
+      phase: pick(projectState, /\*\*Phase:\*\*\s*`([^`]+)`/),
+      mvp: pick(projectState, /\*\*MVP progress:\*\*\s*([^\n]+)/),
+      nextReady: pick(projectState, /\*\*Next ready tasks:\*\*\s*([^\n]+)/),
+    },
+    tasks: {
+      inProgress: tasks.filter((task) => task.status === "in_progress"),
+      review: tasks.filter((task) => task.status === "review"),
+      ready: tasks.filter((task) => task.status === "ready"),
+    },
+    sprints: sprintFiles().map((file) => { const text = read(path.join(SPRINTS, file)); return { id: file.slice(0, -3), status: field(text, "Status"), source: field(text, "Source"), sourceRef: field(text, "Source reference") }; }),
+    pendingTests,
+    lessonProposals,
+    handoffSnapshot: handoffSections,
+  }, null, 2));
+}
+
+const [command, subcommand] = process.argv.slice(2);
+if (command === "task" && subcommand === "new") taskNew();
+else if (command === "task" && subcommand === "status") taskStatus();
+else if (command === "task" && subcommand === "order") taskOrder();
+else if (command === "task" && subcommand === "migrate") taskMigrate();
+else if (command === "sprint" && subcommand === "new") sprintNew();
+else if (command === "sprint" && subcommand === "status") sprintStatus();
+else if (command === "sprint" && subcommand === "sync") { syncSprintRegistry(); for (const file of sprintFiles()) syncSprintTasks(file.slice(0, -3)); console.log("Sprint registry synchronized"); }
+else if (command === "autopilot" && subcommand === "start") autopilotStart();
+else if (command === "autopilot" && subcommand === "stop") autopilotStop();
+else if (command === "autopilot" && subcommand === "block") autopilotBlock();
+else if (command === "autopilot" && subcommand === "next") autopilotNext();
+else if (command === "autopilot" && subcommand === "checkpoint") autopilotCheckpoint();
+else if (command === "autopilot" && subcommand === "status") autopilotStatus();
+else if (command === "report" && subcommand === "new") reportNew();
+else if (command === "handoff" && subcommand === "archive") handoffArchive();
+else if (command === "status") status();
+else if (command === "briefing") briefing();
+else {
+  console.log("Usage:\n  agent-kit.mjs autopilot start|stop|status|next|checkpoint|block\n  agent-kit.mjs sprint new --title TITLE --goal GOAL --type delivery --source plan --source-ref PLAN-001\n  agent-kit.mjs sprint status --id SPRINT-001 --status active\n  agent-kit.mjs sprint sync\n  agent-kit.mjs task new --sprint SPRINT-001 --title TITLE [--owner ID] [--test-level unit]\n  agent-kit.mjs task order --id TASK-001 --position 1\n  agent-kit.mjs task migrate --sprint SPRINT-001\n  agent-kit.mjs task status --id TASK-001 --status review [--note TEXT]\n  agent-kit.mjs report new --task TASK-001\n  agent-kit.mjs handoff archive\n  agent-kit.mjs status\n  agent-kit.mjs briefing");
+  process.exit(command ? 2 : 0);
+}

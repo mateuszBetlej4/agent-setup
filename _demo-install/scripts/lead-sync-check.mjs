@@ -1,7 +1,10 @@
 #!/usr/bin/env node
 /**
- * Verifies lead task files vs ProjectState summary (best-effort).
+ * Legacy quick check for lead task files vs ProjectState summary (best-effort).
  * Run: node scripts/lead-sync-check.mjs
+ *
+ * Prefer the stronger guardrail:
+ *   node scripts/agent-policy-check.mjs
  */
 import fs from "fs";
 import path from "path";

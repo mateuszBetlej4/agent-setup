@@ -22,72 +22,72 @@ const PROFILES = {
     codePaths: ["src/", "lib/", "app/"],
     leadForbiddenPaths: ["src/", "lib/", "app/"],
     codePathsGlob: "src/**,lib/**,app/**",
-    defaultAgents: [
-      { id: "dev-core", domain: "Core app, config, shared modules, persistence" },
-      { id: "dev-ui", domain: "UI, pages, components, styling" },
-      { id: "qa-review", domain: "Acceptance checks, regression notes" },
-      { id: "design-research", domain: "Post-MVP research docs only - no product code" },
-    ],
+    testCommands: [],
   },
   next: {
     stack: "Next.js + TypeScript",
     codePaths: ["app/", "components/", "lib/", "src/"],
     leadForbiddenPaths: ["app/", "components/", "lib/", "src/"],
     codePathsGlob: "app/**,components/**,lib/**,src/**",
-    defaultAgents: [
-      { id: "dev-core", domain: "App Router, server actions, API routes, data access" },
-      { id: "dev-ui", domain: "React components, pages, styling, accessibility" },
-      { id: "qa-review", domain: "Acceptance checks, regression notes" },
-      { id: "design-research", domain: "Post-MVP research docs only - no product code" },
-    ],
+    testCommands: ["npm test -- --runInBand", "npm run lint", "npm run build"],
   },
   "node-api": {
     stack: "Node.js API",
     codePaths: ["src/", "routes/", "controllers/", "services/", "lib/"],
     leadForbiddenPaths: ["src/", "routes/", "controllers/", "services/", "lib/"],
     codePathsGlob: "src/**,routes/**,controllers/**,services/**,lib/**",
-    defaultAgents: [
-      { id: "dev-core", domain: "API routes, services, persistence, config" },
-      { id: "dev-ui", domain: "Admin/client UI if present" },
-      { id: "qa-review", domain: "Acceptance checks, regression notes" },
-      { id: "design-research", domain: "Post-MVP research docs only - no product code" },
-    ],
+    testCommands: ["npm test", "npm run lint"],
   },
   python: {
     stack: "Python application",
     codePaths: ["src/", "app/", "tests/"],
     leadForbiddenPaths: ["src/", "app/"],
     codePathsGlob: "src/**,app/**,tests/**",
-    defaultAgents: [
-      { id: "dev-core", domain: "Python modules, services, persistence, config" },
-      { id: "dev-ui", domain: "UI/templates if present" },
-      { id: "qa-review", domain: "Acceptance checks, pytest/regression notes" },
-      { id: "design-research", domain: "Post-MVP research docs only - no product code" },
-    ],
+    testCommands: ["python -m pytest", "python -m ruff check ."],
   },
   game: {
     stack: "Game project",
     codePaths: ["src/", "scripts/", "objects/", "rooms/"],
     leadForbiddenPaths: ["src/", "scripts/", "objects/", "rooms/"],
     codePathsGlob: "src/**,scripts/**,objects/**,rooms/**",
-    defaultAgents: [
-      { id: "dev-core", domain: "Game systems, data, tools, integration" },
-      { id: "dev-ui", domain: "HUD, menus, presentation, UX" },
-      { id: "qa-review", domain: "Acceptance checks, playtest/regression notes" },
-      { id: "design-research", domain: "Post-MVP research docs only - no product code" },
-    ],
+    testCommands: [],
+  },
+  monorepo: {
+    stack: "Monorepo - discover package stacks during fleet bootstrap",
+    codePaths: ["apps/", "packages/", "services/"],
+    leadForbiddenPaths: ["apps/", "packages/", "services/"],
+    codePathsGlob: "apps/**,packages/**,services/**",
+    testCommands: ["npm test", "pnpm -r test", "turbo run test"],
+  },
+  fullstack: {
+    stack: "Full-stack application - confirm frontend/backend boundaries during fleet bootstrap",
+    codePaths: ["frontend/", "backend/", "shared/", "src/", "app/"],
+    leadForbiddenPaths: ["frontend/", "backend/", "shared/", "src/", "app/"],
+    codePathsGlob: "frontend/**,backend/**,shared/**,src/**,app/**",
+    testCommands: ["npm test", "npm run lint", "npm run build"],
   },
 };
+
+const BOOTSTRAP_AGENTS = [
+  { id: "implementer", domain: "Temporary scoped implementation fallback until fleet bootstrap" },
+  { id: "test-engineer", domain: "Targeted tests, test creation tasks, durable reports" },
+  { id: "researcher", domain: "Bounded evidence and decision support - no product code" },
+];
 
 const PROTECTED_EXISTING_FILES = new Set([
   "agent-project.config.json",
   "AGENTS.md",
   "lead/ProjectState.md",
+  "lead/PROJECT_PLAN.md",
+  "lead/SPRINTS.md",
+  "lead/AUTOPILOT.json",
   "lead/HANDOFF.md",
   "lead/DecisionLog.md",
   "lead/AgentOwnership.md",
   "lead/PENDING_DECISIONS.md",
   "lead/LESSONS.md",
+  "lead/LESSONS_INBOX.md",
+  "lead/TEST_QUEUE.md",
   "lead/SystemDependencies.md",
   "lead/ADR/ADR-001-agent-setup-workflow.md",
   "lead/research/POST_MVP_RESEARCH.md",
@@ -97,7 +97,7 @@ function usage() {
   const profiles = Object.keys(PROFILES).join(", ");
   return [
     "Usage: node install-agent-setup.mjs [--target DIR] [--name NAME] [--slug slug]",
-    "       [--profile generic|next|node-api|python|game] [--force] [--dry-run]",
+    "       [--profile generic|next|node-api|python|game|monorepo|fullstack] [--force] [--dry-run]",
     "",
     "Options:",
     "  --target DIR       Project root. Defaults to current directory.",
@@ -197,19 +197,35 @@ function backupExisting(dest, target, backupRoot, dryRun) {
   return toPosix(path.relative(target, backupPath));
 }
 
-function buildVars(args, profile) {
-  const slugEnv = args.slug.toUpperCase().replace(/[^A-Z0-9]/g, "_");
+function activeTaskSummary(root) {
+  const dir = path.join(root, "lead", "tasks");
+  if (!fs.existsSync(dir)) return "none";
+  const active = [];
+  for (const file of fs.readdirSync(dir).filter((name) => /^TASK-\d{3}\.md$/i.test(name)).sort()) {
+    const text = fs.readFileSync(path.join(dir, file), "utf8");
+    const status = text.match(/\|\s*\*\*Status\*\*\s*\|\s*`([^`]+)`/i)?.[1];
+    if (["in_progress", "review"].includes(status)) active.push(`${file.slice(0, -3)} (${status})`);
+  }
+  return active.join(", ") || "none";
+}
+
+function buildVars(args, profile, config = null) {
+  const projectName = config?.projectName || args.name;
+  const projectSlug = config?.projectSlug || args.slug;
+  const slugEnv = projectSlug.toUpperCase().replace(/[^A-Z0-9]/g, "_");
+  const codePaths = config?.codePaths || profile.codePaths;
   return {
-    PROJECT_NAME: args.name,
-    PROJECT_SLUG: args.slug,
+    PROJECT_NAME: projectName,
+    PROJECT_SLUG: projectSlug,
     PROJECT_SLUG_ENV: slugEnv,
-    STACK: profile.stack,
-    AGENT_PREFIX: "dev",
-    MVP_TASK_COUNT: "9",
-    ARCH_DOC: "docs/ARCHITECTURE.md",
-    DESIGN_DOC: "docs/DEVELOPMENT_GUIDE.md",
-    FORBIDDEN_PATHS_LIST: profile.leadForbiddenPaths.map((p) => `\`${p}\``).join(", "),
-    CODE_PATHS_GLOB: profile.codePathsGlob,
+    STACK: config?.stack || profile.stack,
+    AGENT_PREFIX: config?.agentPrefix || "dev",
+    MVP_TASK_COUNT: String(config?.mvpTaskCount || 9),
+    ARCH_DOC: config?.architectureDoc || "docs/ARCHITECTURE.md",
+    DESIGN_DOC: config?.designDoc || "docs/DEVELOPMENT_GUIDE.md",
+    FORBIDDEN_PATHS_LIST: (config?.leadForbiddenPaths || profile.leadForbiddenPaths).map((p) => `\`${p}\``).join(", "),
+    CODE_PATHS_GLOB: codePaths.map((p) => `${p.replace(/\/$/, "")}/**`).join(","),
+    ACTIVE_TASKS: activeTaskSummary(args.target),
   };
 }
 
@@ -224,7 +240,10 @@ function createConfig(args, profile) {
     codePaths: profile.codePaths,
     leadForbiddenPaths: profile.leadForbiddenPaths,
     envPrefix: slugEnv.slice(0, 12) || "AP",
-    defaultAgents: profile.defaultAgents,
+    defaultAgents: BOOTSTRAP_AGENTS,
+    fleet: { ...example.fleet, status: "pending", lastBuilt: null },
+    ownership: {},
+    testing: { ...example.testing, preferredCommands: profile.testCommands || [] },
     integrations: example.integrations,
   };
 }
@@ -252,16 +271,20 @@ function main() {
 
   const backupRoot =
     args.backupDir || path.join(args.target, ".agent-setup-backups", timestamp());
-  const vars = buildVars(args, profile);
+  const existingConfig = loadJsonIfExists(path.join(args.target, "agent-project.config.json"));
+  const vars = buildVars(args, profile, existingConfig);
   const actions = [];
   const manifest = {
-    kitVersion: "1.1.0",
+    kitVersion: "2.0.0",
     installedAt: new Date().toISOString(),
     profile: args.profile,
     projectName: args.name,
     projectSlug: args.slug,
     files: [],
   };
+  const manifestPath = path.join(args.target, MANIFEST_NAME);
+  const existingManifest = loadJsonIfExists(manifestPath);
+  const previousFiles = new Map((existingManifest?.files ?? []).map((file) => [file.path, file]));
 
   if (!args.dryRun) fs.mkdirSync(args.target, { recursive: true });
 
@@ -272,6 +295,7 @@ function main() {
     const protectedExisting = exists && PROTECTED_EXISTING_FILES.has(rel);
 
     if (exists && (!args.force || protectedExisting)) {
+      if (previousFiles.has(rel)) manifest.files.push(previousFiles.get(rel));
       actions.push({ action: "skip", rel, reason: protectedExisting ? "protected existing file" : "exists" });
       continue;
     }
@@ -281,7 +305,7 @@ function main() {
 
     if (isBinary) {
       copyBinary(src, dest, args.dryRun);
-      manifest.files.push({ path: rel, binary: true });
+      manifest.files.push({ path: rel, binary: true, sha256: sha256(fs.readFileSync(src)) });
     } else {
       const content = substitute(fs.readFileSync(src, "utf8"), vars);
       writeText(dest, content, args.dryRun);
@@ -291,9 +315,27 @@ function main() {
     actions.push({ action: exists ? "overwrite" : "write", rel, backup });
   }
 
+  if (args.force && existingManifest?.files) {
+    const currentPaths = new Set(manifest.files.map((file) => file.path));
+    for (const previous of existingManifest.files) {
+      if (currentPaths.has(previous.path) || PROTECTED_EXISTING_FILES.has(previous.path)) continue;
+      const obsolete = path.join(args.target, previous.path);
+      if (!fs.existsSync(obsolete) || !fs.statSync(obsolete).isFile()) continue;
+      const unchanged = previous.sha256 && sha256(fs.readFileSync(obsolete)) === previous.sha256;
+      if (!unchanged) {
+        actions.push({ action: "skip", rel: previous.path, reason: "obsolete but locally modified" });
+        continue;
+      }
+      const backup = backupExisting(obsolete, args.target, backupRoot, args.dryRun);
+      if (!args.dryRun) fs.unlinkSync(obsolete);
+      actions.push({ action: "remove", rel: previous.path, backup });
+    }
+  }
+
   const configRel = "agent-project.config.json";
   const configPath = path.join(args.target, configRel);
   if (fs.existsSync(configPath)) {
+    if (previousFiles.has(configRel)) manifest.files.push(previousFiles.get(configRel));
     actions.push({ action: "skip", rel: configRel, reason: "existing project config" });
   } else {
     const config = createConfig(args, profile);
@@ -303,9 +345,7 @@ function main() {
     actions.push({ action: "write", rel: configRel });
   }
 
-  const manifestPath = path.join(args.target, MANIFEST_NAME);
   const manifestContent = JSON.stringify(manifest, null, 2) + "\n";
-  const existingManifest = loadJsonIfExists(manifestPath);
   const manifestExists = fs.existsSync(manifestPath);
   if (existingManifest && args.force) {
     backupExisting(manifestPath, args.target, backupRoot, args.dryRun);
@@ -316,25 +356,28 @@ function main() {
   const written = actions.filter((a) => a.action === "write").length;
   const overwritten = actions.filter((a) => a.action === "overwrite").length;
   const skipped = actions.filter((a) => a.action === "skip").length;
+  const removed = actions.filter((a) => a.action === "remove").length;
 
   const prefix = args.dryRun ? "Dry run: " : "";
   console.log(`\n${prefix}Installed Agent-Setup -> ${args.target}`);
   console.log(`  Profile: ${args.profile}`);
-  console.log(`  Writes: ${written}, overwrites: ${overwritten}, skipped: ${skipped}`);
+  console.log(`  Writes: ${written}, overwrites: ${overwritten}, removed: ${removed}, skipped: ${skipped}`);
   const hasBackups = actions.some((a) => a.backup);
   if (hasBackups) console.log(`  Backups: ${backupRoot}`);
 
   for (const item of actions) {
     if (item.action === "skip") console.log(`  skip      ${item.rel} (${item.reason})`);
     else if (item.action === "overwrite") console.log(`  overwrite ${item.rel}${item.backup ? ` (backup: ${item.backup})` : ""}`);
+    else if (item.action === "remove") console.log(`  remove    ${item.rel}${item.backup ? ` (backup: ${item.backup})` : ""}`);
     else console.log(`  write     ${item.rel}`);
   }
 
   console.log("\nNext:");
-  console.log("  1. Edit agent-project.config.json + lead/ProjectState.md");
-  console.log("  2. Create docs/DEVELOPMENT_GUIDE.md and docs/ARCHITECTURE.md");
-  console.log("  3. Reload Cursor - attach @lead-session, paste lead/LEAD_USER_START.md");
-  console.log("  4. node scripts/agent-policy-check.mjs");
+  console.log("  1. Reload Cursor - attach @lead-session and run /lead-resume");
+  console.log("  2. Run /lead-fleet to discover boundaries and build project-specific agents");
+  console.log("  3. Fill lead/PROJECT_PLAN.md, then run /sprint-groom");
+  console.log("  4. Create/activate SPRINT-001 and its ordered tasks");
+  console.log("  5. node scripts/agent-policy-check.mjs");
 }
 
 main();

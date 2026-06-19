@@ -3,7 +3,7 @@ param(
   [string]$Target = ".",
   [string]$Name = "Your Project",
   [string]$Slug = "your-project",
-  [ValidateSet("generic", "next", "node-api", "python", "game")]
+  [ValidateSet("generic", "next", "node-api", "python", "game", "monorepo", "fullstack")]
   [string]$Profile = "generic",
   [switch]$DryRun,
   [switch]$Force
