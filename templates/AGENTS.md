@@ -5,26 +5,27 @@
 ## Roles
 
 > **Lead operations:** Read [lead/LEAD_PLAYBOOK.md](lead/LEAD_PLAYBOOK.md) (full) + [lead/LEAD_CHEATSHEET.md](lead/LEAD_CHEATSHEET.md) every session. Subagent: [.cursor/agents/lead.md](.cursor/agents/lead.md).  
-> **Roster is extensible.** The lead may create new subagents in `.cursor/agents/` when no role fits. See playbook §3 and [.cursor/agents/_TEMPLATE.md](.cursor/agents/_TEMPLATE.md).
+> **Roster is project-built.** The installed agents are a bootstrap fleet. The lead must inspect the repository and run `/lead-fleet` before normal implementation delegation.
 
 | Role | Cursor subagent | File |
 |------|-----------------|------|
 | **Lead** (orchestrator, no product code) | `lead` | [.cursor/agents/lead.md](.cursor/agents/lead.md) |
-| Core / config / shared | `dev-core` | [.cursor/agents/dev-core.md](.cursor/agents/dev-core.md) |
-| UI / frontend | `dev-ui` | [.cursor/agents/dev-ui.md](.cursor/agents/dev-ui.md) |
-| QA / acceptance | `qa-review` | [.cursor/agents/qa-review.md](.cursor/agents/qa-review.md) |
-| Post-MVP research | `design-research` | [.cursor/agents/design-research.md](.cursor/agents/design-research.md) |
+| Temporary implementation fallback | `implementer` | [.cursor/agents/implementer.md](.cursor/agents/implementer.md) |
+| Targeted tests + durable reports | `test-engineer` | [.cursor/agents/test-engineer.md](.cursor/agents/test-engineer.md) |
+| Bounded research | `researcher` | [.cursor/agents/researcher.md](.cursor/agents/researcher.md) |
 
-Edit this table when you add specialists (e.g. `dev-api`, `dev-infra`).
+`/lead-fleet` replaces or supplements the fallback with specialists such as `api-engineer`, `web-engineer`, `data-engineer`, or `release-engineer` only when the repository’s real boundaries justify them.
 
 ## Lead workflow (mandatory)
 
 **Lead must read first:** [lead/LEAD_PLAYBOOK.md](lead/LEAD_PLAYBOOK.md) + [lead/ProjectState.md](lead/ProjectState.md).
 
-1. Bootstrap per playbook §2 (ProjectState, locks, HANDOFF, tasks, dependencies).
-2. Assign or create tasks in [lead/tasks/](lead/tasks/) using [lead/tasks/_TEMPLATE.md](lead/tasks/_TEMPLATE.md).
+1. Bootstrap per playbook §2; if fleet is pending, run `/lead-fleet`.
+2. Groom ordered work from `lead/PROJECT_PLAN.md` using `/sprint-groom`; create `SPRINT-NNN` before its ordered tasks.
 3. Log decisions in [lead/DecisionLog.md](lead/DecisionLog.md) and ADRs in [lead/ADR/](lead/ADR/).
-4. Delegate with **delegation packet** (playbook §4) to **one** subagent per task; dev sets `review`, lead sets `done`.
+4. Delegate with **delegation packet** (playbook §4) to **one** subagent per task; agent sets `review`, lead sets `done`.
+5. Require test evidence and triage learning proposals before closing work.
+6. When `/autopilot` is running, continue the deterministic control loop until stopped/blocked; checkpoint every action and obey `lead/AUTOPILOT.md`.
 5. On phase/MVP complete: fill [lead/HANDOFF.md](lead/HANDOFF.md) and optional [lead/research/POST_MVP_RESEARCH.md](lead/research/POST_MVP_RESEARCH.md).
 
 - Short rules: [lead/WORKFLOW.md](lead/WORKFLOW.md)
@@ -62,14 +63,14 @@ See **[lead/LEAD_USER_START.md](lead/LEAD_USER_START.md)**.
 delegate TASK-001
 
 # Lead delegates dev work:
-Use the dev-core subagent to complete TASK-001.
+Use the <project-specific-agent> subagent to complete TASK-001.
 ```
 
-**Only the lead** creates tasks, ADRs, subagents, and changes phase gates.
+**Only the lead** grooms/creates sprints, creates/reorders tasks, creates ADRs/subagents, and changes phase gates.
 
 ## Creating a new subagent (lead only)
 
-1. DecisionLog row — why existing agents are insufficient  
+1. DecisionLog row — why the repository boundary needs this role
 2. Copy `.cursor/agents/_TEMPLATE.md` → `.cursor/agents/<new-id>.md`  
 3. Register in this file + `lead/AgentOwnership.md` + optional `ProjectState` system row  
 4. Create first `TASK-XXX` owned by `<new-id>`  

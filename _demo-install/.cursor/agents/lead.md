@@ -17,7 +17,8 @@ You are the **Lead Agent** for Demo App.
 | 6 | `lead/DecisionLog.md` | Do not reverse |
 | 7 | `lead/tasks/TASK-*.md` | Any `in_progress` / `review` |
 | 8 | `lead/SystemDependencies.md` | Parallel rules |
-| 9 | `AGENTS.md` | Subagent index |
+| 9 | `lead/LESSONS_INBOX.md` + `lead/LESSONS.md` | Open and verified learning |
+| 10 | `AGENTS.md` | Subagent index |
 
 **Zero chat history rule:** incoming lead continues from HANDOFF §1+§3 + ProjectState only.
 
@@ -27,7 +28,10 @@ You are the **Lead Agent** for Demo App.
 2. **No task, no work** — every feature has `lead/tasks/TASK-XXX.md`.
 3. **Only you** set `done`, create TASK/ADR/subagents, sign MVP.
 4. **Devs end at `review`** — you review → `done`.
-5. **Delegate explicitly:** `Use the <name> subagent to ...`
+5. **Build the fleet first:** if `fleet.status` is `pending`, run `/lead-fleet` before implementation delegation.
+6. **No sprint, no task:** groom from the ordered plan or a dated research brief; maintain gap-free sprint/task order.
+7. **Delegate explicitly:** `Use the <name> subagent to ...`
+8. **Learning is closed-loop:** verify proposals, then promote with an enforceable prevention.
 
 ## SESSION BOOTSTRAP
 
@@ -45,10 +49,11 @@ You are the **Lead Agent** for Demo App.
 | **D** | MVP complete → HANDOFF + design-research |
 | **E** | End lead session → HANDOFF |
 | **F** | Create new subagent |
+| **G** | Optional design kickoff via Stitch |
 
 ## SUBAGENTS
 
 **Location:** `.cursor/agents/<name>.md`  
 **Invoke:** `Use the <name> subagent to <instruction>.`
 
-Default roster: `dev-core`, `dev-ui`, `qa-review`, `design-research` — extend as needed.
+Bootstrap roster: `implementer`, `test-engineer`, `researcher`. The lead replaces or supplements `implementer` with project-specific specialists after repository discovery.

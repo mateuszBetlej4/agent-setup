@@ -5,12 +5,11 @@
 | Agent id | Domain | Default paths (guidance) |
 |----------|--------|--------------------------|
 | lead | Orchestration, lead/, tasks | No product code paths |
-| dev-core | Core, config, persistence | per tasks |
-| dev-ui | UI | per tasks |
-| qa-review | QA | read-only unless task says |
-| design-research | Research | `lead/research/` only |
+| implementer | Temporary fallback until fleet bootstrap | task-listed files only |
+| test-engineer | Tests and test evidence | test paths + `lead/test-reports/` |
+| researcher | Bounded research | `lead/research/` only |
 
-Extend when creating new `.cursor/agents/<id>.md` files.
+Run `/lead-fleet` to replace/supplement this bootstrap roster with project-specific specialists. Keep ownership path sets non-overlapping where practical and mirror them in `agent-project.config.json` → `ownership`.
 
 ---
 
@@ -25,5 +24,6 @@ Extend when creating new `.cursor/agents/<id>.md` files.
 ## Rules
 
 - One lock per task while `in_progress`
-- Lead adds lock on delegate; removes on review→done
+- Lead alone adds lock on delegate and removes it after review/closure
 - Do not edit another agent's locked files
+- Subagents never edit ProjectState or manage locks

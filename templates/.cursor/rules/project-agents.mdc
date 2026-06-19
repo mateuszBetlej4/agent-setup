@@ -7,7 +7,14 @@ alwaysApply: true
 
 - **Entry:** `AGENTS.md` · **Lead ops:** `lead/LEAD_PLAYBOOK.md`
 - **No task, no code** — work maps to `lead/tasks/TASK-XXX.md`
+- **No sprint, no task** — each task has a valid `SPRINT-NNN` and contiguous sprint order
+- **Plan first** — grooming consumes the earliest unfinished project-plan outcome; post-plan expansion requires a research brief
 - **Lead** does not edit paths in `agent-project.config.json` → `leadForbiddenPaths`
 - **Devs** set task status `review`; **lead** sets `done`
+- **Fleet first** — lead runs `/lead-fleet` before normal implementation delegation
+- **Subagents** update task evidence only; lead owns ProjectState and locks
+- **Testing** starts targeted and produces a linked report; browser/E2E is criterion-driven
+- **Learning** flows through `LESSONS_INBOX.md`; only lead promotes verified prevention
+- **Autopilot** follows `lead/AUTOPILOT.md`; stop requests override all routine work and remote pushes remain forbidden
 - **Handoff:** `lead/HANDOFF.md` + `lead/ProjectState.md` when switching sessions
 - **Config:** `agent-project.config.json` at repo root
