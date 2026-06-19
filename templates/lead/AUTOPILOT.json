@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "status": "idle",
+  "stopRequested": false,
+  "startedAt": null,
+  "stoppedAt": null,
+  "lastHeartbeat": null,
+  "cycle": 0,
+  "currentAction": null,
+  "currentSprint": null,
+  "currentTask": null,
+  "lastOutcome": null,
+  "blocker": null,
+  "startedBy": null
+}
