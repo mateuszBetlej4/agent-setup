@@ -4,10 +4,13 @@ Use before **parallel** delegation. Lower layers first.
 
 ## Dependency graph (edit for your project)
 
+Run `/lead-fleet`, then replace this example with the repository's real dependency layers:
+
 ```text
-scaffold (dev-core)
-  → UI shell (dev-ui) — may parallel after scaffold stable
-  → features (dev-*) — per TASK blocked_by
+foundation/config (assigned specialist)
+  → stable contracts
+    → independent feature areas (parallel only when files/contracts do not overlap)
+      → integration and test evidence
 ```
 
 ## Parallel OK when

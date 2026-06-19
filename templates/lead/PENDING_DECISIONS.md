@@ -1,7 +1,7 @@
 # Pending Decisions — human input
 
-| ID | Question | Options | Impact | Raised |
-|----|----------|---------|--------|--------|
-| — | — | — | — | — |
+| ID | Question | Options | Impact | Blocks | Raised | Status |
+|----|----------|---------|--------|--------|--------|--------|
+| — | — | — | — | — | — | — |
 
-Lead moves resolved items to `DecisionLog.md` and removes rows here.
+Use `Blocks` as `TASK-NNN`, `SPRINT-NNN`, `autopilot`, or `all`. Status is `pending` or `resolved`. Lead moves resolved decisions to DecisionLog and removes/archive rows.

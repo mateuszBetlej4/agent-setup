@@ -68,7 +68,7 @@ After the human runs Stitch, capture results in `lead/integrations/stitch/DESIGN
 
 | Screen | Notes | Implementation owner |
 |--------|-------|----------------------|
-| Dashboard | | dev-ui |
+| Dashboard | | project UI specialist |
 
 ## Decisions
 

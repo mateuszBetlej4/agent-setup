@@ -15,6 +15,8 @@
 |-------|--------|
 | Stack | {{STACK}} |
 | Design kickoff | Stitch prompt optional |
+| Agent fleet | pending — run `/lead-fleet` |
+| Current sprint | none — groom and create SPRINT-001 |
 | Playable / shippable | No |
 | Blockers | None |
 
@@ -35,8 +37,8 @@
 
 | System | Owner agent | Status | Last task |
 |--------|-------------|--------|-----------|
-| Project scaffold | dev-core | not_started | — |
-| UI shell | dev-ui | not_started | — |
+| Project scaffold | unassigned until fleet bootstrap | not_started | — |
+| Test strategy | test-engineer | not_started | — |
 | (add rows) | | | |
 
 ---
@@ -51,7 +53,21 @@
 | done | 0 |
 | backlog | 0 |
 
-**Next ready tasks:** (none yet — create TASK-001)
+**Next ready tasks:** (none yet — groom SPRINT-001, then create TASK-001)
+
+---
+
+## Sprint summary
+
+| Status | Count |
+|--------|-------|
+| planned | 0 |
+| active | 0 |
+| completed | 0 |
+| cancelled | 0 |
+
+**Current sprint:** none
+**Next sprint:** SPRINT-001
 
 ---
 
@@ -65,3 +81,4 @@ See [DecisionLog.md](./DecisionLog.md)
 
 - Kit installed from Agent-Setup — customize phase gates and systems.
 - Create `docs/DEVELOPMENT_GUIDE.md` and `docs/ARCHITECTURE.md` before first delegation.
+- Replace the placeholder PROJECT_PLAN outcome, then run `/sprint-groom`.

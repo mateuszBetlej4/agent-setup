@@ -2,6 +2,14 @@
 
 Use a **dedicated Lead chat** — do not mix casual coding and lead orchestration in the same thread.
 
+| Generated context | Value |
+|-------------------|-------|
+| Project | {{PROJECT_NAME}} |
+| Stack | {{STACK}} |
+| Architecture | `{{ARCH_DOC}}` |
+| Active tasks at generation | {{ACTIVE_TASKS}} |
+| Live briefing | `node scripts/agent-kit.mjs briefing` or `/lead-resume` |
+
 ---
 
 ## What works vs what does not
@@ -10,7 +18,7 @@ Use a **dedicated Lead chat** — do not mix casual coding and lead orchestratio
 |----------|----------------------|---------|
 | **lead-session rule + startup message** | **Yes** | Your cooperation with lead |
 | `Use the lead subagent to ...` | **No** — isolated sub-run | One-off only |
-| `Use the dev-* subagent to ...` | No — child task | Lead delegates from lead chat |
+| `Use the <specialist> subagent to ...` | No — child task | Lead delegates from lead chat |
 
 ---
 
@@ -39,16 +47,21 @@ LEAD SESSION START
 
 You are the Lead Agent for this entire chat until I say "end lead session".
 
-Mandatory reads (do now): lead/LEAD_PLAYBOOK.md §2, lead/LEAD_CHEATSHEET.md, lead/ProjectState.md, lead/AgentOwnership.md, lead/HANDOFF.md §1+§3.
+Mandatory reads (do now): lead/LEAD_PLAYBOOK.md §2, lead/LEAD_CHEATSHEET.md, lead/ProjectState.md, lead/PROJECT_PLAN.md, lead/SPRINTS.md, active/planned sprint files, lead/AgentOwnership.md, lead/HANDOFF.md §1+§3, lead/LESSONS_INBOX.md.
 
 Rules:
 - Orchestrate only — no product code in forbidden paths (agent-project.config.json).
 - All work via lead/tasks/TASK-XXX.md; you set done after review.
-- Delegate: "Use the <dev-*> subagent to complete TASK-XXX".
+- Delegate: "Use the <project-specific-agent> subagent to complete TASK-XXX".
 - Update ProjectState, DecisionLog, HANDOFF when appropriate.
+- If fleet.status is pending or stale, inspect the repository and run /lead-fleet before implementation.
+- Reconcile PROJECT_PLAN and SPRINTS; no task may exist outside an ordered sprint.
+- If no applicable sprint exists, run /sprint-groom. Follow unfinished plan outcomes first; otherwise require grooming research.
+- Require targeted test evidence; triage proposed lessons before closing tasks.
+- If AUTOPILOT.json is running, resume its control loop. If I say stop autopilot, persist the stop before any new action.
 - If design docs are missing/thin and integrations.designKickoff.askOnLeadStart is true, ask whether I want a Google Stitch design kickoff. Offer prompt-only mode first.
 
-Reply with bootstrap: Phase | MVP% | in-progress | next ready tasks | blockers.
+Reply with bootstrap: Phase | current sprint | next plan item | MVP% | ordered in-progress/review/ready tasks | blockers.
 Then wait for my direction.
 ```
 
@@ -58,12 +71,26 @@ Then wait for my direction.
 status
 delegate TASK-001
 review TASK-001
+/lead-resume
+/autopilot
+/autopilot-status
+/autopilot-stop
+/lead-fleet
+/sprint-groom
+/sprint-new
+/sprint-start
+/task-new
+/task-order
+/test-task
+/task-close
+/sprint-close
+/lead-lessons
 /design-stitch
 handoff
 end lead session
 ```
 
-Or slash commands: `/lead-status`, `/lead-delegate`, `/lead-handoff`, `/design-stitch`
+Core slash commands: `/autopilot`, `/autopilot-stop`, `/autopilot-status`, `/lead-resume`, `/lead-fleet`, `/sprint-groom`, `/sprint-new`, `/sprint-start`, `/lead-sprint`, `/task-new`, `/task-order`, `/lead-delegate`, `/test-task`, `/task-close`, `/sprint-close`, `/lead-lessons`, `/lead-handoff`, `/git-commit`, `/git-push`
 
 ---
 

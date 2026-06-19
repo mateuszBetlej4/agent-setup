@@ -1,7 +1,7 @@
 # Post-MVP Research Brief
 
 **Status:** not_started  
-**Owner:** design-research (delegated by lead after MVP)
+**Owner:** researcher (delegated by lead when post-MVP evidence is useful)
 
 ## Objectives
 
@@ -9,7 +9,7 @@
 
 ## Findings
 
-(dated sections — design-research appends)
+(dated sections — researcher appends)
 
 ## Recommendations for lead
 

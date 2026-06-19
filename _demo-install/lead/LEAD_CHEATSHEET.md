@@ -6,10 +6,12 @@ Full detail: [LEAD_PLAYBOOK.md](./LEAD_PLAYBOOK.md) · Subagent: `.cursor/agents
 
 ## Every session (60 sec)
 
-1. `ProjectState` → `AgentOwnership` → `DecisionLog` → `HANDOFF` §1  
-2. All `TASK` in `in_progress` / `review`  
-3. Announce: **phase | MVP% | active | next ready | blockers**  
+1. `/lead-resume`: ProjectState → ownership → HANDOFF → active tasks → lessons
+2. If fleet pending/stale: `/lead-fleet`
+3. Run sprint sync; announce: **phase | sprint | MVP% | active | review | blockers | lesson proposals**
 4. Then act
+
+If `AUTOPILOT.json` is `running`, resume `/autopilot` after consistency checks. If stop is requested, stop before any new action.
 
 ---
 
@@ -23,6 +25,8 @@ Full detail: [LEAD_PLAYBOOK.md](./LEAD_PLAYBOOK.md) · Subagent: `.cursor/agents
 | `DecisionLog.md` | Any decision |
 | `HANDOFF.md` | Exit session / MVP |
 | `ADR/` | Structural changes |
+| `LESSONS_INBOX.md` | Triage proposed prevention |
+| `LESSONS.md` | Promote verified/enforced lessons |
 
 Devs set `review` — **you** set `done`.
 
@@ -31,6 +35,12 @@ Devs set `review` — **you** set `done`.
 ## Task states
 
 `backlog` → `ready` → `in_progress` → `review` → `done`
+
+## Sprint flow
+
+`PROJECT_PLAN` → `/sprint-groom` → `SPRINT-NNN planned` → ordered tasks → `active` → verified → `completed`
+
+If applicable plan work remains, use it in order. If not, a dated grooming research brief is mandatory.
 
 ---
 
@@ -44,16 +54,15 @@ Forbidden: <paths outside files_touched>
 
 ---
 
-## Default subagents
+## Bootstrap subagents
 
 | id | Use |
 |----|-----|
-| dev-core | Core, config, persistence |
-| dev-ui | UI, components |
-| qa-review | Acceptance |
-| design-research | Post-MVP docs only |
+| implementer | Temporary scoped fallback |
+| test-engineer | Targeted tests + reports |
+| researcher | Bounded evidence |
 
-**New agent?** Playbook §3.2: `_TEMPLATE.md` → register → TASK → delegate.
+**First run?** `/lead-fleet` discovers and creates the project-specific roster.
 
 ---
 
@@ -71,6 +80,8 @@ Forbidden: <paths outside files_touched>
 - `done` without review  
 - Task without TASK file  
 - Skip ProjectState after `done`
+- Promote an unverified lesson
+- Use broad/E2E testing when a targeted check can answer the question
 
 ---
 
