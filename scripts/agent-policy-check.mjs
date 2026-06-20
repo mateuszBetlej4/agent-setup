@@ -193,16 +193,41 @@ function checkRequiredFiles(root, problems) {
     ".cursor/commands/autopilot.md",
     ".cursor/commands/autopilot-stop.md",
     ".cursor/commands/autopilot-status.md",
+    ".cursor/commands/lead-plan.md",
+    ".cursor/commands/lead-plan-status.md",
+    ".cursor/commands/lead-plan-reset.md",
+    ".cursor/commands/diagnostics-start.md",
+    ".cursor/commands/diagnostics-status.md",
+    ".cursor/commands/diagnostics-complete.md",
+    ".cursor/commands/diagnostics-adopt.md",
+    ".cursor/commands/idea-start.md",
+    ".cursor/commands/idea-status.md",
+    ".cursor/commands/idea-complete.md",
     ".cursor/rules/project-agents.mdc",
     ".cursor/rules/lead-session.mdc",
+    ".cursor/rules/diagnostics-session.mdc",
+    ".cursor/rules/idea-session.mdc",
     ".cursor/agents/lead.md",
     ".cursor/agents/test-engineer.md",
+    ".cursor/agents/diagnostics.md",
+    ".cursor/agents/project-ideator.md",
     "lead/LEAD_PLAYBOOK.md",
     "lead/ProjectState.md",
     "lead/PROJECT_PLAN.md",
     "lead/SPRINTS.md",
     "lead/AUTOPILOT.json",
     "lead/AUTOPILOT.md",
+    "lead/PLANNING_STATE.json",
+    "lead/DIAGNOSTICS_USER_START.md",
+    "lead/diagnostics/DIAGNOSTICS_STATE.json",
+    "lead/diagnostics/reports/_TEMPLATE.md",
+    "lead/diagnostics/proposals/_TEMPLATE.md",
+    "lead/IDEA_USER_START.md",
+    "lead/ideation/IDEATION_STATE.json",
+    "lead/ideation/research/_TEMPLATE.md",
+    "docs/PROJECT_BRIEF.md",
+    "docs/ARCHITECTURE.md",
+    "docs/DEVELOPMENT_GUIDE.md",
     "lead/sprints/_TEMPLATE.md",
     "lead/AgentOwnership.md",
     "lead/LESSONS.md",
@@ -342,10 +367,16 @@ function checkSprints(root, tasks, problems) {
     if (sprint.id !== `SPRINT-${String(expected).padStart(3, "0")}` || sprint.sequence !== expected) issue(problems, "error", `Sprint IDs/sequences must be gap-free at position ${expected}: found ${sprint.id} sequence ${sprint.sequence}`);
     if (!VALID_SPRINT_STATUSES.has(sprint.status)) issue(problems, "error", `${sprint.id} has invalid Status: ${sprint.status || "(empty)"}`);
     if (!VALID_SPRINT_TYPES.has(sprint.type)) issue(problems, "error", `${sprint.id} has invalid Type: ${sprint.type || "(empty)"}`);
-    if (!new Set(["plan", "research"]).has(sprint.source)) issue(problems, "error", `${sprint.id} has invalid Source: ${sprint.source || "(empty)"}`);
+    if (!new Set(["plan", "research", "diagnostic"]).has(sprint.source)) issue(problems, "error", `${sprint.id} has invalid Source: ${sprint.source || "(empty)"}`);
     if (sprint.source === "research") {
       const source = path.isAbsolute(sprint.sourceRef) ? sprint.sourceRef : path.join(root, sprint.sourceRef);
       if (!sprint.sourceRef || !fs.existsSync(source)) issue(problems, "error", `${sprint.id} research source does not exist: ${sprint.sourceRef || "(empty)"}`);
+    }
+    if (sprint.source === "diagnostic") {
+      const source = path.isAbsolute(sprint.sourceRef) ? sprint.sourceRef : path.join(root, sprint.sourceRef);
+      const proposal = readText(source);
+      if (!sprint.sourceRef || !proposal) issue(problems, "error", `${sprint.id} diagnostic proposal does not exist: ${sprint.sourceRef || "(empty)"}`);
+      else if (!/\*\*Adoption status:\*\*\s*`approved`/i.test(proposal)) issue(problems, "error", `${sprint.id} diagnostic proposal is not user-approved: ${sprint.sourceRef}`);
     }
     const sprintTasks = tasks.filter((task) => task.sprint === sprint.id).sort((a, b) => a.sprintOrder - b.sprintOrder);
     sprintTasks.forEach((task, taskIndex) => {
@@ -461,8 +492,62 @@ function checkAutopilot(root, config, tasks, problems) {
   if (!["idle", "running", "stopped", "blocked"].includes(state.status)) issue(problems, "error", `Invalid autopilot status: ${state.status || "empty"}`);
   if (config?.autopilot?.allowPush === true) issue(problems, "error", "autopilot.allowPush must be false; remote pushes require explicit user authorization");
   if (state.status === "running" && config?.autopilot?.enabled === false) issue(problems, "error", "Autopilot state is running while config disables autopilot");
+  const planningState = readJson(path.join(root, "lead/PLANNING_STATE.json"));
+  if (state.status === "running" && config?.planning?.requireInitialPlanChoice !== false && !planningState?.onboardingComplete) issue(problems, "error", "Autopilot is running before the initial planning gate is complete");
   if (state.stopRequested && state.status === "running") issue(problems, "warn", "Autopilot stop is requested; lead must stop before the next action");
   if (state.currentTask && !tasks.some((task) => task.id === state.currentTask)) issue(problems, "error", `Autopilot references missing task ${state.currentTask}`);
+}
+
+function checkPlanning(root, config, problems) {
+  const state = readJson(path.join(root, "lead/PLANNING_STATE.json"));
+  if (!state) return issue(problems, "error", "Missing or invalid lead/PLANNING_STATE.json");
+  if (state.lastChoice && !["plan", "review", "expand", "update", "continue", "skip"].includes(state.lastChoice)) issue(problems, "error", `Invalid planning choice: ${state.lastChoice}`);
+  if (!Number.isInteger(Number(state.planRevision)) || Number(state.planRevision) < 0) issue(problems, "error", `Invalid planning revision: ${state.planRevision}`);
+  const paths = [config?.planning?.projectBrief || "docs/PROJECT_BRIEF.md", config?.architectureDoc || "docs/ARCHITECTURE.md", config?.designDoc || "docs/DEVELOPMENT_GUIDE.md", config?.planning?.planFile || "lead/PROJECT_PLAN.md"];
+  for (const rel of paths) if (!fs.existsSync(path.isAbsolute(rel) ? rel : path.join(root, rel))) issue(problems, "error", `Planning document is missing: ${rel}`);
+  const hasExecutionRecords = ["lead/tasks", "lead/sprints"].some((rel) => fs.existsSync(path.join(root, rel)) && fs.readdirSync(path.join(root, rel)).some((file) => /^(TASK|SPRINT)-\d{3}\.md$/i.test(file)));
+  if (config?.planning?.requireInitialPlanChoice !== false && !state.onboardingComplete && hasExecutionRecords) issue(problems, "error", "Tasks/sprints exist while the initial planning gate is unresolved; run /lead-plan and record the user choice");
+}
+
+function checkDiagnostics(root, problems) {
+  const state = readJson(path.join(root, "lead/diagnostics/DIAGNOSTICS_STATE.json"));
+  if (!state) return issue(problems, "error", "Missing or invalid diagnostics state");
+  if (!["idle", "running", "completed", "blocked"].includes(state.status)) issue(problems, "error", `Invalid diagnostics status: ${state.status || "empty"}`);
+  const reportsDir = path.join(root, "lead/diagnostics/reports");
+  const proposalsDir = path.join(root, "lead/diagnostics/proposals");
+  const reports = fs.existsSync(reportsDir) ? fs.readdirSync(reportsDir).filter((file) => /^DIAG-\d{3}\.md$/i.test(file)).sort() : [];
+  reports.forEach((file, index) => {
+    const expected = `DIAG-${String(index + 1).padStart(3, "0")}`;
+    const id = file.slice(0, -3).toUpperCase();
+    if (id !== expected) issue(problems, "error", `Diagnostics IDs must be gap-free: expected ${expected}, found ${id}`);
+    if (!fs.existsSync(path.join(proposalsDir, `${id}-MAINTENANCE.md`))) issue(problems, "error", `${id} is missing its maintenance proposal`);
+  });
+  if (Number(state.nextRun || 1) !== reports.length + 1 && !["running", "blocked"].includes(state.status)) issue(problems, "error", `Diagnostics nextRun must be ${reports.length + 1}, found ${state.nextRun}`);
+  if (["running", "blocked"].includes(state.status) && !reports.includes(`${state.currentRun}.md`)) issue(problems, "error", `Active diagnostics run is missing report: ${state.currentRun || "none"}`);
+  const history = Array.isArray(state.history) ? state.history : [];
+  history.forEach((entry, index) => {
+    const expected = `DIAG-${String(index + 1).padStart(3, "0")}`;
+    if (entry.id !== expected) issue(problems, "error", `Diagnostics history must be gap-free: expected ${expected}, found ${entry.id || "empty"}`);
+  });
+}
+
+function checkIdeation(root, problems) {
+  const state = readJson(path.join(root, "lead/ideation/IDEATION_STATE.json"));
+  if (!state) return issue(problems, "error", "Missing or invalid ideation state");
+  if (!["idle", "running", "completed", "blocked"].includes(state.status)) issue(problems, "error", `Invalid ideation status: ${state.status || "empty"}`);
+  const dir = path.join(root, "lead/ideation/research");
+  const records = fs.existsSync(dir) ? fs.readdirSync(dir).filter((file) => /^IDEA-\d{3}\.md$/i.test(file)).sort() : [];
+  records.forEach((file, index) => {
+    const expected = `IDEA-${String(index + 1).padStart(3, "0")}`;
+    if (file.slice(0, -3).toUpperCase() !== expected) issue(problems, "error", `Ideation IDs must be gap-free: expected ${expected}, found ${file.slice(0, -3)}`);
+  });
+  if (Number(state.nextRun || 1) !== records.length + 1 && !["running", "blocked"].includes(state.status)) issue(problems, "error", `Ideation nextRun must be ${records.length + 1}, found ${state.nextRun}`);
+  if (["running", "blocked"].includes(state.status) && !records.includes(`${state.currentRun}.md`)) issue(problems, "error", `Active ideation run is missing research record: ${state.currentRun || "none"}`);
+  const history = Array.isArray(state.history) ? state.history : [];
+  history.forEach((entry, index) => {
+    const expected = `IDEA-${String(index + 1).padStart(3, "0")}`;
+    if (entry.id !== expected) issue(problems, "error", `Ideation history must be gap-free: expected ${expected}, found ${entry.id || "empty"}`);
+  });
 }
 
 function main() {
@@ -481,8 +566,11 @@ function main() {
   const tasks = checkTasks(root, problems);
   checkSprints(root, tasks, problems);
   if (config) checkGitPolicy(root, config, tasks, problems, args.skipGit);
+  checkDiagnostics(root, problems);
+  checkIdeation(root, problems);
   checkLessons(root, problems);
   checkTestQueue(root, problems);
+  checkPlanning(root, config, problems);
   checkAutopilot(root, config, tasks, problems);
 
   const errors = problems.filter((p) => p.severity === "error");
