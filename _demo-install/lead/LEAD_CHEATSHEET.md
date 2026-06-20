@@ -7,9 +7,12 @@ Full detail: [LEAD_PLAYBOOK.md](./LEAD_PLAYBOOK.md) · Subagent: `.cursor/agents
 ## Every session (60 sec)
 
 1. `/lead-resume`: ProjectState → ownership → HANDOFF → active tasks → lessons
-2. If fleet pending/stale: `/lead-fleet`
-3. Run sprint sync; announce: **phase | sprint | MVP% | active | review | blockers | lesson proposals**
-4. Then act
+2. If planning gate is open: `/lead-plan` question first
+   - No idea yet? Offer optional `@idea-session`; it returns an initial plan for Lead review
+3. If fleet pending/stale: `/lead-fleet`
+4. Run sprint sync; announce: **planning | phase | sprint | MVP% | active | review | blockers | lesson proposals**
+5. Surface ready diagnostics proposals; adopt only with explicit user approval
+6. Then act
 
 If `AUTOPILOT.json` is `running`, resume `/autopilot` after consistency checks. If stop is requested, stop before any new action.
 
@@ -27,6 +30,7 @@ If `AUTOPILOT.json` is `running`, resume `/autopilot` after consistency checks. 
 | `ADR/` | Structural changes |
 | `LESSONS_INBOX.md` | Triage proposed prevention |
 | `LESSONS.md` | Promote verified/enforced lessons |
+| `diagnostics/` | Read reports/proposals; diagnostics agent owns writing them |
 
 Devs set `review` — **you** set `done`.
 
@@ -41,6 +45,8 @@ Devs set `review` — **you** set `done`.
 `PROJECT_PLAN` → `/sprint-groom` → `SPRINT-NNN planned` → ordered tasks → `active` → verified → `completed`
 
 If applicable plan work remains, use it in order. If not, a dated grooming research brief is mandatory.
+
+User-approved diagnostics are the exception: `/diagnostics-adopt` creates the next maintenance sprint, but never skips earlier open sprint execution.
 
 ---
 

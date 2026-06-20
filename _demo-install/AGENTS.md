@@ -20,12 +20,13 @@
 
 **Lead must read first:** [lead/LEAD_PLAYBOOK.md](lead/LEAD_PLAYBOOK.md) + [lead/ProjectState.md](lead/ProjectState.md).
 
-1. Bootstrap per playbook §2; if fleet is pending, run `/lead-fleet`.
-2. Groom ordered work from `lead/PROJECT_PLAN.md` using `/sprint-groom`; create `SPRINT-NNN` before its ordered tasks.
-3. Log decisions in [lead/DecisionLog.md](lead/DecisionLog.md) and ADRs in [lead/ADR/](lead/ADR/).
-4. Delegate with **delegation packet** (playbook §4) to **one** subagent per task; agent sets `review`, lead sets `done`.
-5. Require test evidence and triage learning proposals before closing work.
-6. When `/autopilot` is running, continue the deterministic control loop until stopped/blocked; checkpoint every action and obey `lead/AUTOPILOT.md`.
+1. Bootstrap per playbook §2; resolve the initial `/lead-plan` choice before execution.
+2. If fleet is pending, run `/lead-fleet` after planning.
+3. Groom ordered work from `lead/PROJECT_PLAN.md` using `/sprint-groom`; create `SPRINT-NNN` before its ordered tasks.
+4. Log decisions in [lead/DecisionLog.md](lead/DecisionLog.md) and ADRs in [lead/ADR/](lead/ADR/).
+5. Delegate with **delegation packet** (playbook §4) to **one** subagent per task; agent sets `review`, lead sets `done`.
+6. Require test evidence and triage learning proposals before closing work.
+7. When `/autopilot` is running, continue the deterministic control loop until stopped/blocked; checkpoint every action and obey `lead/AUTOPILOT.md`.
 5. On phase/MVP complete: fill [lead/HANDOFF.md](lead/HANDOFF.md) and optional [lead/research/POST_MVP_RESEARCH.md](lead/research/POST_MVP_RESEARCH.md).
 
 - Short rules: [lead/WORKFLOW.md](lead/WORKFLOW.md)

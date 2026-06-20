@@ -31,6 +31,8 @@
   },
   "planning": {
     "requireSprintForTasks": true,
+    "requireInitialPlanChoice": true,
+    "projectBrief": "docs/PROJECT_BRIEF.md",
     "planFile": "lead/PROJECT_PLAN.md",
     "sprintRegistry": "lead/SPRINTS.md",
     "groomingResearchDir": "lead/research/sprint-grooming",

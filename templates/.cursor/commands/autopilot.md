@@ -6,10 +6,11 @@ Enter persistent lead-autopilot mode for this project.
 
 ## Start / resume
 
-1. Read `lead/AUTOPILOT.md`, `lead/LEAD_PLAYBOOK.md`, config autopilot settings, ProjectState, PROJECT_PLAN, SPRINTS, current sprint/tasks, locks, test queue, lessons, decisions, and HANDOFF.
-2. Run `node scripts/agent-kit.mjs autopilot start --by user`, sprint sync, live briefing, and the policy checker.
-3. If policy has errors, repair setup/tracking drift when safe; otherwise run `autopilot block --reason "..."` and yield.
-4. Announce the current sprint/plan position and first selected action. Do not ask permission between routine authorized actions.
+1. Read `lead/AUTOPILOT.md`, `lead/LEAD_PLAYBOOK.md`, planning state/docs, config autopilot settings, ProjectState, PROJECT_PLAN, SPRINTS, current sprint/tasks, locks, test queue, lessons, decisions, and HANDOFF.
+2. Run plan status. If the initial planning gate is open, run `/lead-plan` and resolve the user’s plan/review/expand/update/continue choice before starting autopilot.
+3. Run `node scripts/agent-kit.mjs autopilot start --by user`, sprint sync, live briefing, and the policy checker.
+4. If policy has errors, repair setup/tracking drift when safe; otherwise run `autopilot block --reason "..."` and yield.
+5. Announce the current sprint/plan position and first selected action. Do not ask permission between routine authorized actions.
 
 ## Continuous control loop
 
@@ -28,6 +29,7 @@ Repeat until state is stopped or blocked:
    - `groom_sprint_from_research`: run the full post-plan research flow, choose the strongest in-purpose direction, create and populate the sprint. User confirmation is waived for ordinary reversible work within the established project purpose.
    - `resolve_blocker`: use `/lead-unblock`; if resolution needs forbidden authority or a material decision, block autopilot and yield.
    - `build_fleet`: run `/lead-fleet`, validate ownership, and continue.
+   - `planning_gate`: stop execution and run `/lead-plan`; autopilot cannot bypass the initial planning choice.
    - `block`: persist the reason and yield.
 3. After the action, run policy validation and `node scripts/agent-kit.mjs autopilot checkpoint --action "..." --outcome "..." --sprint SPRINT-XXX --task TASK-XXX` as applicable.
 4. Update ProjectState/task/sprint/test/lesson records immediately. Archive/update HANDOFF after every sprint and before context/session exhaustion.

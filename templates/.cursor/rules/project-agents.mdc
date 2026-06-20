@@ -9,6 +9,9 @@ alwaysApply: true
 - **No task, no code** — work maps to `lead/tasks/TASK-XXX.md`
 - **No sprint, no task** — each task has a valid `SPRINT-NNN` and contiguous sprint order
 - **Plan first** — grooming consumes the earliest unfinished project-plan outcome; post-plan expansion requires a research brief
+- **Initial planning gate** — lead asks to plan when missing/partial, or review/expand/update/continue when existing, before execution
+- **Optional ideation** — `@idea-session` may research and create the initial planning package only before a substantive plan or delivery records exist
+- **Periodic diagnostics** — `@diagnostics-session` writes reports/proposals only; findings require explicit user adoption by Lead
 - **Lead** does not edit paths in `agent-project.config.json` → `leadForbiddenPaths`
 - **Devs** set task status `review`; **lead** sets `done`
 - **Fleet first** — lead runs `/lead-fleet` before normal implementation delegation

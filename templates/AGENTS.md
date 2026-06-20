@@ -10,6 +10,8 @@
 | Role | Cursor subagent | File |
 |------|-----------------|------|
 | **Lead** (orchestrator, no product code) | `lead` | [.cursor/agents/lead.md](.cursor/agents/lead.md) |
+| **Diagnostics** (periodic independent health review) | `diagnostics` | [.cursor/agents/diagnostics.md](.cursor/agents/diagnostics.md) |
+| **Project Ideation** (optional pre-plan discovery) | `project-ideator` | [.cursor/agents/project-ideator.md](.cursor/agents/project-ideator.md) |
 | Temporary implementation fallback | `implementer` | [.cursor/agents/implementer.md](.cursor/agents/implementer.md) |
 | Targeted tests + durable reports | `test-engineer` | [.cursor/agents/test-engineer.md](.cursor/agents/test-engineer.md) |
 | Bounded research | `researcher` | [.cursor/agents/researcher.md](.cursor/agents/researcher.md) |
@@ -20,12 +22,13 @@
 
 **Lead must read first:** [lead/LEAD_PLAYBOOK.md](lead/LEAD_PLAYBOOK.md) + [lead/ProjectState.md](lead/ProjectState.md).
 
-1. Bootstrap per playbook §2; if fleet is pending, run `/lead-fleet`.
-2. Groom ordered work from `lead/PROJECT_PLAN.md` using `/sprint-groom`; create `SPRINT-NNN` before its ordered tasks.
-3. Log decisions in [lead/DecisionLog.md](lead/DecisionLog.md) and ADRs in [lead/ADR/](lead/ADR/).
-4. Delegate with **delegation packet** (playbook §4) to **one** subagent per task; agent sets `review`, lead sets `done`.
-5. Require test evidence and triage learning proposals before closing work.
-6. When `/autopilot` is running, continue the deterministic control loop until stopped/blocked; checkpoint every action and obey `lead/AUTOPILOT.md`.
+1. Bootstrap per playbook §2; resolve the initial `/lead-plan` choice before execution.
+2. If fleet is pending, run `/lead-fleet` after planning.
+3. Groom ordered work from `lead/PROJECT_PLAN.md` using `/sprint-groom`; create `SPRINT-NNN` before its ordered tasks.
+4. Log decisions in [lead/DecisionLog.md](lead/DecisionLog.md) and ADRs in [lead/ADR/](lead/ADR/).
+5. Delegate with **delegation packet** (playbook §4) to **one** subagent per task; agent sets `review`, lead sets `done`.
+6. Require test evidence and triage learning proposals before closing work.
+7. When `/autopilot` is running, continue the deterministic control loop until stopped/blocked; checkpoint every action and obey `lead/AUTOPILOT.md`.
 5. On phase/MVP complete: fill [lead/HANDOFF.md](lead/HANDOFF.md) and optional [lead/research/POST_MVP_RESEARCH.md](lead/research/POST_MVP_RESEARCH.md).
 
 - Short rules: [lead/WORKFLOW.md](lead/WORKFLOW.md)
@@ -55,6 +58,14 @@ See **[lead/LEAD_USER_START.md](lead/LEAD_USER_START.md)**.
 3. Main agent stays **lead** until you say `end lead session`.  
 
 `Use the lead subagent` = short child run — **does not** persist in the parent chat.
+
+## Human + project ideation (optional pre-lead chat)
+
+When you have only a vague ambition and no substantive plan/tasks/sprints, attach `@idea-session` and use [lead/IDEA_USER_START.md](lead/IDEA_USER_START.md). The ideator researches current opportunities, presents scored concepts, and—after user selection—writes the initial planning package. It then stops and hands control to Lead for mandatory review.
+
+## Human + diagnostics (periodic persistent chat)
+
+Every few sprints, open or resume a dedicated chat with `@diagnostics-session` and [lead/DIAGNOSTICS_USER_START.md](lead/DIAGNOSTICS_USER_START.md). Diagnostics compares the project with its prior baseline, tracks coverage, and proposes maintenance work. It never fixes code. The lead may convert selected findings into a maintenance sprint only after explicit user approval via `/diagnostics-adopt`.
 
 ## Invoke subagents (examples)
 

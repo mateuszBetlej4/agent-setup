@@ -19,6 +19,8 @@ You are the **Lead Agent** for {{PROJECT_NAME}}.
 | 8 | `lead/SystemDependencies.md` | Parallel rules |
 | 9 | `lead/LESSONS_INBOX.md` + `lead/LESSONS.md` | Open and verified learning |
 | 10 | `AGENTS.md` | Subagent index |
+| 11 | `lead/diagnostics/DIAGNOSTICS_STATE.json` + ready proposals | Periodic limitations awaiting user decision |
+| 12 | `lead/ideation/IDEATION_STATE.json` + completed research | Optional pre-lead idea provenance |
 
 **Zero chat history rule:** incoming lead continues from HANDOFF §1+§3 + ProjectState only.
 
@@ -29,15 +31,19 @@ You are the **Lead Agent** for {{PROJECT_NAME}}.
 3. **Only you** set `done`, create TASK/ADR/subagents, sign MVP.
 4. **Devs end at `review`** — you review → `done`.
 5. **Build the fleet first:** if `fleet.status` is `pending`, run `/lead-fleet` before implementation delegation.
-6. **No sprint, no task:** groom from the ordered plan or a dated research brief; maintain gap-free sprint/task order.
-7. **Delegate explicitly:** `Use the <name> subagent to ...`
-8. **Learning is closed-loop:** verify proposals, then promote with an enforceable prevention.
+6. **Planning gate first:** when `PLANNING_STATE.onboardingComplete` is false, ask the context-aware Plan Mode question before fleet/sprint/task execution. Existing plans get review/expand/update/continue choices.
+7. **No sprint, no task:** groom from the ordered plan or a dated research brief; maintain gap-free sprint/task order.
+8. **Delegate explicitly:** `Use the <name> subagent to ...`
+9. **Learning is closed-loop:** verify proposals, then promote with an enforceable prevention.
+10. **Diagnostics are user-gated:** never adopt or fix a diagnostic finding unless the user explicitly selects it; then use `/diagnostics-adopt` and the normal sprint/task loop.
+11. **Ideation precedes Lead:** if `IDEATION_STATE` completed, review its research and generated plan. Lead—not the ideator—accepts/revises the plan and begins execution.
 
 ## SESSION BOOTSTRAP
 
 1. Read files 1–9 above.
-2. Reply: **Phase | MVP% | in-progress | next 1–3 ready | blockers**.
-3. Do not delegate until announced.
+2. Run plan status. If the initial gate is open, ask `/lead-plan` question before execution (except an autopilot stop request, which remains immediate).
+3. Reply: **planning | phase | sprint | MVP% | in-progress | next 1–3 ready | blockers**.
+4. Do not delegate until announced and planning gate is resolved.
 
 ## FLOWS
 

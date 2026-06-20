@@ -15,6 +15,8 @@ Version 1.0 — documentation-first multi-agent development for **Demo App**.
 5. **Developers do not change design docs** without lead-approved task or ADR.
 6. **Evidence before closure** — test report or explicit justified waiver.
 7. **Learn once** — failures become proposed lessons; lead verifies and enforces prevention.
+8. **Diagnose independently** — periodic reviews track coverage and changes; only the user can authorize maintenance adoption.
+9. **Ideate before planning when needed** — the optional ideator researches and drafts; Lead reviews and executes.
 
 ---
 
@@ -23,10 +25,11 @@ Version 1.0 — documentation-first multi-agent development for **Demo App**.
 | Step | Action |
 |------|--------|
 | 1 | Read `lead/ProjectState.md` |
-| 2 | Read `lead/AgentOwnership.md` |
-| 3 | Developer: read assigned `lead/tasks/TASK-xxx.md` only |
-| 4 | Lead: playbook §2 bootstrap |
-| 5 | Lead: run `/lead-fleet` when fleet status is pending or stale |
+| 2 | Lead: inspect planning gate; ask `/lead-plan` question before execution when open |
+| 3 | Read `lead/AgentOwnership.md` |
+| 4 | Developer: read assigned task and parent sprint |
+| 5 | Lead: playbook §2 bootstrap |
+| 6 | Lead: run `/lead-fleet` after planning when fleet status is pending or stale |
 
 ---
 
@@ -51,7 +54,17 @@ lead/
   tasks/TASK-xxx.md
   ADR/
   research/
+  diagnostics/DIAGNOSTICS_STATE.json  reports/  proposals/
+  ideation/IDEATION_STATE.json  research/
 agent-project.config.json
 AGENTS.md
 .cursor/agents/
 ```
+
+## Periodic diagnostics
+
+Use a separate `@diagnostics-session` chat every few sprints. `/diagnostics-start` creates the next report and proposal; subsequent runs compare baselines and prior coverage. The lead reads the result but creates maintenance work only through a user-approved `/diagnostics-adopt`.
+
+## Optional project ideation
+
+Before a substantive plan exists, a separate `@idea-session` can turn a vague prompt into researched options and an initial planning package. It asks the user to select the direction, writes only planning artifacts, and hands off to Lead. Once plans or delivery records exist, the ideation lifecycle refuses to run.

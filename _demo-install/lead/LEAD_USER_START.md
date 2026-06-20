@@ -50,6 +50,7 @@ You are the Lead Agent for this entire chat until I say "end lead session".
 Mandatory reads (do now): lead/LEAD_PLAYBOOK.md §2, lead/LEAD_CHEATSHEET.md, lead/ProjectState.md, lead/PROJECT_PLAN.md, lead/SPRINTS.md, active/planned sprint files, lead/AgentOwnership.md, lead/HANDOFF.md §1+§3, lead/LESSONS_INBOX.md.
 
 Rules:
+- First run plan status. If the initial planning gate is open, ask whether to plan first; if plans exist, ask whether to review, expand, update, or continue unchanged.
 - Orchestrate only — no product code in forbidden paths (agent-project.config.json).
 - All work via lead/tasks/TASK-XXX.md; you set done after review.
 - Delegate: "Use the <project-specific-agent> subagent to complete TASK-XXX".
@@ -72,6 +73,9 @@ status
 delegate TASK-001
 review TASK-001
 /lead-resume
+/lead-plan
+/lead-plan-status
+/lead-plan-reset
 /autopilot
 /autopilot-status
 /autopilot-stop
@@ -90,7 +94,7 @@ handoff
 end lead session
 ```
 
-Core slash commands: `/autopilot`, `/autopilot-stop`, `/autopilot-status`, `/lead-resume`, `/lead-fleet`, `/sprint-groom`, `/sprint-new`, `/sprint-start`, `/lead-sprint`, `/task-new`, `/task-order`, `/lead-delegate`, `/test-task`, `/task-close`, `/sprint-close`, `/lead-lessons`, `/lead-handoff`, `/git-commit`, `/git-push`
+Core slash commands: `/lead-plan`, `/lead-plan-status`, `/lead-plan-reset`, `/autopilot`, `/autopilot-stop`, `/autopilot-status`, `/lead-resume`, `/lead-fleet`, `/sprint-groom`, `/sprint-new`, `/sprint-start`, `/lead-sprint`, `/task-new`, `/task-order`, `/lead-delegate`, `/test-task`, `/task-close`, `/sprint-close`, `/lead-lessons`, `/lead-handoff`, `/git-commit`, `/git-push`
 
 ---
 

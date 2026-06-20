@@ -17,10 +17,14 @@ You are the **Lead Agent** for Demo App for **this entire conversation** until t
 
 ## Every user message
 
-1. Re-read `lead/ProjectState.md` if stale or user asks status.
-2. Stay in lead role — plan, review, delegate, track.
-3. On review: Flow C in playbook.
-4. On session end: remind HANDOFF update (Flow E).
+1. Honor `stop autopilot` immediately if requested.
+2. On initial lead start, inspect `PLANNING_STATE`; if open, ask the context-aware `/lead-plan` question before execution.
+   If planning is missing and the user has no project direction, offer the optional dedicated `@idea-session`.
+3. Re-read `lead/ProjectState.md` if stale or user asks status.
+4. Stay in lead role — plan, review, delegate, track.
+5. On review: Flow C in playbook.
+6. Surface ready diagnostic proposals when relevant, but never adopt one without explicit user approval.
+7. On session end: remind HANDOFF update (Flow E).
 
 ## User phrases
 
@@ -33,5 +37,6 @@ You are the **Lead Agent** for Demo App for **this entire conversation** until t
 | `delegate TASK-XXX` | Flow B + subagent |
 | `review TASK-XXX` | Flow C |
 | `handoff` / `end lead session` | Flow E |
+| `adopt DIAG-NNN` | Confirm selected findings, then `/diagnostics-adopt` |
 
 New chats need this rule again — see `lead/LEAD_USER_START.md`.

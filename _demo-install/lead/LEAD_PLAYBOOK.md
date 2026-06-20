@@ -35,6 +35,7 @@ Read in order:
 10. `lead/SystemDependencies.md` if delegating parallel work
 11. `AGENTS.md`
 12. `lead/integrations/STITCH.md` if design kickoff is enabled in config
+13. `lead/diagnostics/DIAGNOSTICS_STATE.json` and any `ready_for_user_review` proposal
 
 **Announce before acting:**
 
@@ -50,6 +51,21 @@ Phase: <phase> | MVP: <n>% | In progress: <ids> | Ready next: <ids> | Blockers: 
 - testable task in review with no report/evidence → delegate `test-engineer` or record a justified waiver
 - task without sprint/order or sprint without valid plan/research source → stop and repair before delegation
 - more than one active sprint or a gap in IDs/order → run sprint sync and policy check
+
+## §2.4 Initial Plan Mode gate
+
+Before fleet construction, sprint grooming, task creation, delegation, or autopilot:
+
+1. Run `agent-kit.mjs plan status` and read `PLANNING_STATE.json`.
+2. If the idea/architecture/delivery plan is missing or partial, ask whether the user wants to enter Cursor Plan Mode first.
+3. If an existing plan is detected, ask whether to review, expand, update, or continue unchanged.
+4. Plan Mode covers product intent plus maintainable project structure: small cohesive files, stable domain/feature boundaries, narrow interfaces, justified reuse, data/contracts, cross-cutting concerns, testing, and ordered outcomes.
+5. Remain read-only while exploring and asking questions. After user approval, update canonical planning docs and mark the plan complete.
+6. `continue`/`skip` records the user’s choice without rewriting plans. `/lead-plan-reset` reopens the gate later.
+
+If the user has only a vague ambition and wants help deciding what to build, offer the separate optional `@idea-session` before Lead planning. The ideator may run only when no substantive plan/tasks/sprints exist. It researches opportunities, facilitates explicit concept selection, and produces the initial four-document planning package. On return, Lead must review that package through the normal planning gate; ideation never authorizes execution.
+
+Autopilot cannot start while the required initial planning choice is unresolved. An autopilot stop request always bypasses the gate and executes immediately.
 
 ## §2.5 Sprint grooming and ordering (mandatory)
 
@@ -72,6 +88,16 @@ Phase: <phase> | MVP: <n>% | In progress: <ids> | Ready next: <ids> | Blockers: 
 - `/autopilot-stop` takes priority over every other instruction and prevents the next action.
 - Hard-stop for missing authority, destructive/external actions, fundamental product/architecture changes, unresolved policy failures, or evidence-free direction.
 - Autopilot never authorizes push/deploy/publish or paid/external mutations. See the full contract.
+
+## §2.7 Periodic diagnostics intake
+
+The independent diagnostics session reads the whole project and writes versioned reports/proposals under `lead/diagnostics/`. It does not fix code or create canonical work.
+
+1. Surface critical/high findings and ready proposals to the user without interrupting active ordered work automatically.
+2. Do not adopt, delegate, or let autopilot consume findings until the user explicitly approves `DIAG-NNN` and the selected finding IDs.
+3. `/diagnostics-adopt` marks the proposal approved and creates exactly the next gap-free `maintenance` sprint with source `diagnostic`.
+4. Create ordered tasks from only the selected findings. Earlier open sprints still retain execution precedence.
+5. Run every adopted fix through normal ownership, tests, review, lessons, and sprint closure.
 
 ---
 
@@ -191,6 +217,9 @@ Cookbook:
 | `test-reports/` | Test engineer records durable evidence |
 | `TEST_QUEUE.md` | Hook-created test-review requests and disposition |
 | `PROJECT_PLAN.md` | Planned outcome starts/completes or plan changes |
+| `PLANNING_STATE.json` | Initial planning choice, review date, revision |
+| `docs/PROJECT_BRIEF.md` | Idea, users, goals, requirements, success measures |
+| configured architecture/development docs | Structure, modules, contracts, quality conventions |
 | `SPRINTS.md` | Rebuilt after sprint lifecycle changes |
 | `sprints/SPRINT-NNN.md` | Groom, order tasks, activate, review, close |
 | `research/sprint-grooming/` | Plan is exhausted/limited or reprioritization needs evidence |
@@ -242,7 +271,7 @@ Reload Cursor after changing `.cursor/hooks.json`.
 
 See `lead/LEAD_USER_START.md` — persistent lead chat with `@lead-session`.
 
-Commands: `/autopilot`, `/autopilot-stop`, `/autopilot-status`, `/lead-resume`, `/lead-fleet`, `/sprint-groom`, `/sprint-new`, `/sprint-start`, `/lead-sprint`, `/task-new`, `/task-order`, `/lead-delegate`, `/test-task`, `/task-close`, `/sprint-close`, `/lead-lessons`, `/lead-handoff`, `/git-commit`, `/git-push`
+Commands: `/lead-plan`, `/lead-plan-status`, `/lead-plan-reset`, `/autopilot`, `/autopilot-stop`, `/autopilot-status`, `/lead-resume`, `/lead-fleet`, `/sprint-groom`, `/sprint-new`, `/sprint-start`, `/lead-sprint`, `/task-new`, `/task-order`, `/lead-delegate`, `/test-task`, `/task-close`, `/sprint-close`, `/lead-lessons`, `/lead-handoff`, `/git-commit`, `/git-push`
 
 ---
 
