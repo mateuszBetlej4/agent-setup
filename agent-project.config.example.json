@@ -23,6 +23,8 @@
   },
   "planning": {
     "requireSprintForTasks": true,
+    "requireInitialPlanChoice": true,
+    "projectBrief": "docs/PROJECT_BRIEF.md",
     "planFile": "lead/PROJECT_PLAN.md",
     "sprintRegistry": "lead/SPRINTS.md",
     "groomingResearchDir": "lead/research/sprint-grooming",
@@ -40,6 +42,22 @@
     "allowLocalCommits": false,
     "allowPush": false,
     "checkpointAfterEveryAction": true
+  },
+  "diagnostics": {
+    "enabled": true,
+    "stateFile": "lead/diagnostics/DIAGNOSTICS_STATE.json",
+    "reportDir": "lead/diagnostics/reports",
+    "proposalDir": "lead/diagnostics/proposals",
+    "allowProductCodeEdits": false,
+    "requireUserApprovalForAdoption": true
+  },
+  "ideation": {
+    "enabled": true,
+    "stateFile": "lead/ideation/IDEATION_STATE.json",
+    "researchDir": "lead/ideation/research",
+    "onlyBeforeSubstantivePlan": true,
+    "requireWebEvidence": true,
+    "minimumCitedSources": 2
   },
   "integrations": {
     "designKickoff": {

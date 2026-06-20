@@ -81,6 +81,12 @@ const PROTECTED_EXISTING_FILES = new Set([
   "lead/PROJECT_PLAN.md",
   "lead/SPRINTS.md",
   "lead/AUTOPILOT.json",
+  "lead/PLANNING_STATE.json",
+  "lead/diagnostics/DIAGNOSTICS_STATE.json",
+  "lead/ideation/IDEATION_STATE.json",
+  "docs/PROJECT_BRIEF.md",
+  "docs/ARCHITECTURE.md",
+  "docs/DEVELOPMENT_GUIDE.md",
   "lead/HANDOFF.md",
   "lead/DecisionLog.md",
   "lead/AgentOwnership.md",
@@ -275,7 +281,7 @@ function main() {
   const vars = buildVars(args, profile, existingConfig);
   const actions = [];
   const manifest = {
-    kitVersion: "2.0.0",
+    kitVersion: "2.2.0",
     installedAt: new Date().toISOString(),
     profile: args.profile,
     projectName: args.name,
@@ -373,11 +379,13 @@ function main() {
   }
 
   console.log("\nNext:");
-  console.log("  1. Reload Cursor - attach @lead-session and run /lead-resume");
-  console.log("  2. Run /lead-fleet to discover boundaries and build project-specific agents");
-  console.log("  3. Fill lead/PROJECT_PLAN.md, then run /sprint-groom");
-  console.log("  4. Create/activate SPRINT-001 and its ordered tasks");
-  console.log("  5. node scripts/agent-policy-check.mjs");
+  console.log("  1. No project idea yet? Attach @idea-session and run /idea-start (optional, pre-plan only)");
+  console.log("  2. Reload Cursor - attach @lead-session and run /lead-resume");
+  console.log("  3. Answer /lead-plan: plan first, or review/expand/update/continue existing plans");
+  console.log("  4. Run /lead-fleet to discover boundaries and build project-specific agents");
+  console.log("  5. Fill lead/PROJECT_PLAN.md, then run /sprint-groom");
+  console.log("  6. Create/activate SPRINT-001 and its ordered tasks");
+  console.log("  7. node scripts/agent-policy-check.mjs");
 }
 
 main();
