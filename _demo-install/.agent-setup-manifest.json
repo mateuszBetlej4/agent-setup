@@ -1,13 +1,17 @@
 {
-  "kitVersion": "2.0.0",
-  "installedAt": "2026-06-19T23:52:09.488Z",
-  "profile": "generic",
-  "projectName": "Demo App",
-  "projectSlug": "demo-app",
+  "kitVersion": "2.2.0",
+  "installedAt": "2026-06-20T12:34:53.132Z",
+  "profile": "next",
+  "projectName": "Demo Project",
+  "projectSlug": "demo-project",
   "files": [
     {
       "path": ".cursor/agents/_TEMPLATE.md",
       "sha256": "2a4f7103e1723131db6d7e606c71ed1f707fe3be9b72edb588f53b2340419c29"
+    },
+    {
+      "path": ".cursor/agents/diagnostics.md",
+      "sha256": "dd6cc6f8a991c5d55ca0df0bd91c175876d5666ad605bd24915c85cc51d26754"
     },
     {
       "path": ".cursor/agents/implementer.md",
@@ -15,7 +19,11 @@
     },
     {
       "path": ".cursor/agents/lead.md",
-      "sha256": "e027f7fda68959ec0a68ebd5d5b46ffefabe41b771c7eac1ecfeb2255f36f003"
+      "sha256": "1d4bc5765ca36ba9a1866fe783fe9243eb21f036de7e3959c2b169e2084bfb85"
+    },
+    {
+      "path": ".cursor/agents/project-ideator.md",
+      "sha256": "1fa3cd9ab3a8161040a8bf57a935786cea9e25545bd99192b4f730b7d5cc9301"
     },
     {
       "path": ".cursor/agents/researcher.md",
@@ -35,11 +43,27 @@
     },
     {
       "path": ".cursor/commands/autopilot.md",
-      "sha256": "960f73bda2fefacc2842cdbc9f53ba8426a4b79cf1c2c2e2882afafe5700dd39"
+      "sha256": "da6536df247b74fac37d3fd6d574445dd524fde2782b94763e2583b6dc07b4b2"
     },
     {
       "path": ".cursor/commands/design-stitch.md",
       "sha256": "615887c56836a07c9103193b0e41802071b09cd39db3da038de09fd01878903f"
+    },
+    {
+      "path": ".cursor/commands/diagnostics-adopt.md",
+      "sha256": "4f80daa4afa8e5375d626274f9df3edfc3c46bdbe71717bab13bd339195e9586"
+    },
+    {
+      "path": ".cursor/commands/diagnostics-complete.md",
+      "sha256": "7b3abe7d16bfb929f7a0cb52c44d2a29a4fba0072ed8ec1001aaa2f85b2664b0"
+    },
+    {
+      "path": ".cursor/commands/diagnostics-start.md",
+      "sha256": "1199709d8d44b542fb236ad82053200a34704dbec32d4a0d76087c7e4305afa5"
+    },
+    {
+      "path": ".cursor/commands/diagnostics-status.md",
+      "sha256": "41cdb9906fdb9a04232b373f2129813eae33fdc9a88ee61887c28f135292bd60"
     },
     {
       "path": ".cursor/commands/git-commit.md",
@@ -48,6 +72,18 @@
     {
       "path": ".cursor/commands/git-push.md",
       "sha256": "ae56a5b0485bcb9a83d7fd7df6c04da650896202c62732be6d63d9de17787662"
+    },
+    {
+      "path": ".cursor/commands/idea-complete.md",
+      "sha256": "6f5040d26b589e6f63030afd130dacd91d88b62ad08840640b69a12a74fa087b"
+    },
+    {
+      "path": ".cursor/commands/idea-start.md",
+      "sha256": "774016d17c9e8431f5ef18c10d988fb953a2886c4b0d282381ca97fa733e03ef"
+    },
+    {
+      "path": ".cursor/commands/idea-status.md",
+      "sha256": "9f7016fe1b132190c22623f885f1b4df770ccca86a5db1012624215da1cc4863"
     },
     {
       "path": ".cursor/commands/lead-adr.md",
@@ -70,8 +106,20 @@
       "sha256": "5f77f66c66237e7546ce33bdd4d3851457e370ecbc0cd778a5ed1e611bf6a5d5"
     },
     {
+      "path": ".cursor/commands/lead-plan-reset.md",
+      "sha256": "31154996ba55b39e14b57aa31c9f9316c0b907211a50d7e6efd7b417c6c6f12d"
+    },
+    {
+      "path": ".cursor/commands/lead-plan-status.md",
+      "sha256": "659c15b65d50be805ef473c9bb7d361c5ad36824d15ce9a7f69de24eb9c82609"
+    },
+    {
+      "path": ".cursor/commands/lead-plan.md",
+      "sha256": "6910dd2dbbe8dd38b133179ac2e16f51645be9ae422600ef02cd63f23d7ebbc0"
+    },
+    {
       "path": ".cursor/commands/lead-resume.md",
-      "sha256": "32801a81076971a55b12e223b4ae6606de10bb8edb3f8ba8c7468d8bfb4209d1"
+      "sha256": "07b99009b5a9da43690d33f38114c3b612cac0cab37c81e360bffab5bd26d394"
     },
     {
       "path": ".cursor/commands/lead-sprint.md",
@@ -127,11 +175,11 @@
     },
     {
       "path": ".cursor/hooks/after-file-edit.mjs",
-      "sha256": "2327a5470e851e7c947f56e29da22330d18b6d489f88d13693ea42a44930c35c"
+      "sha256": "a7bc84486efe57249dde8a0a8fcc0098387d6fad5119aff0a03dee8341670dc3"
     },
     {
       "path": ".cursor/hooks/hook-utils.mjs",
-      "sha256": "5610f71a971d92cb6205b921e5924a8bb8e4dbf40d1fb6d62cdb2410e280d3fb"
+      "sha256": "ff73d10c11dd6281b904a374da36c8d12f1afad6d42659ea5ca049a74d4bc4c7"
     },
     {
       "path": ".cursor/hooks/session-end.mjs",
@@ -139,7 +187,7 @@
     },
     {
       "path": ".cursor/hooks/session-start.mjs",
-      "sha256": "181661afe0ddd305de4d49d51205122cac3082248cd527d292a256a2987dd8f4"
+      "sha256": "0a6fdce418969b409fa46900483417a3ab54777d0a8847220a49b3bcc882ec6a"
     },
     {
       "path": ".cursor/hooks/subagent-start.mjs",
@@ -154,16 +202,24 @@
       "sha256": "1f112573224ba7dca689934810823239445ba20852a2c46aab936aabeb600e7c"
     },
     {
+      "path": ".cursor/rules/diagnostics-session.mdc",
+      "sha256": "b77dc29bc1d7ad3546bc12afdc65d5bdb07094fe6adbbd87f9e3147dbeb6f1da"
+    },
+    {
+      "path": ".cursor/rules/idea-session.mdc",
+      "sha256": "3f3797a60abcba99090f839c6832103b5eee771c005c64f2b28959e7b4843ba0"
+    },
+    {
       "path": ".cursor/rules/lead-agent.mdc",
       "sha256": "3a594c98f81475fe54f4a227b5e392117c265a1a551d762bb6c6a76772be9af4"
     },
     {
       "path": ".cursor/rules/lead-session.mdc",
-      "sha256": "ab3d7722487c2ffd46a4c98bd08071a3169760d000ed5a296077bd0c9526a48b"
+      "sha256": "4b8d34117d4975ff6937b3b242380beb87150b8c929a811707f4389a729c0f77"
     },
     {
       "path": ".cursor/rules/project-agents.mdc",
-      "sha256": "4f2f49267291281946da86b6dc8fa55336e0dd94faae7d05bad9ad3a42f8e73b"
+      "sha256": "83fbb55344403a2e3a572f294733739b84a4be985b701d1d6c1c410bc46dc3ac"
     },
     {
       "path": ".cursorignore",
@@ -179,11 +235,23 @@
     },
     {
       "path": "AGENTS.md",
-      "sha256": "ef1b615e32a0bce622f7bc63a4221124ee8b3ef41a4122ca480e372107136640"
+      "sha256": "67406c4e00e256d446db65bf5aa38c1167397a5b00273aa1fe49496cf74d1224"
+    },
+    {
+      "path": "docs/ARCHITECTURE.md",
+      "sha256": "f8767260ce8cec187ae084f29eb1845e8fe6d60e6134344cdc1c6bddf04b78c4"
+    },
+    {
+      "path": "docs/DEVELOPMENT_GUIDE.md",
+      "sha256": "537f8a013d66fe13298b7c089849af15f378b76feb67d4d2653495b500de7e58"
+    },
+    {
+      "path": "docs/PROJECT_BRIEF.md",
+      "sha256": "21f32406d68d7454776212f8cf21f198d7639f599c683e1826a0945daf263d87"
     },
     {
       "path": "docs/README.md",
-      "sha256": "99fd5a0152960b289031e08c4831c8c29beca3f0e22861dd54db969efd59e73d"
+      "sha256": "535dca618d41297bf134e7fa6922883a2036c25c454829a6b44720548d1a5b2a"
     },
     {
       "path": "lead/ADR/ADR-001-agent-setup-workflow.md",
@@ -206,6 +274,10 @@
       "sha256": "4d04d3b91caee3e53b02fa3ac830e3c148e33cb17371cab0cd58127d35224044"
     },
     {
+      "path": "lead/DIAGNOSTICS_USER_START.md",
+      "sha256": "1958011bc1bd6e64f06ea8d54df64f07fbd0e788e3ba95bd4e4705470f3e74fd"
+    },
+    {
       "path": "lead/DecisionLog.md",
       "sha256": "11f3dfafeed73e5aa03605260a7b3cbf18a4e970c324f70e5fb7c4e2d4adcd51"
     },
@@ -214,16 +286,20 @@
       "sha256": "33290df1a558283cf233add310bf36bdadfa1de90f53e8430cc5fa717f29371c"
     },
     {
+      "path": "lead/IDEA_USER_START.md",
+      "sha256": "40a7cecaa2514c8a4b17240e898de0708727823dbc42d2cbb3b9c93d3eb43800"
+    },
+    {
       "path": "lead/LEAD_CHEATSHEET.md",
-      "sha256": "e6ba692b48fdaa0590dd1a563f4311bada7205dcaed235096066958d3ae2ee4a"
+      "sha256": "7fbcbd0ad4c797edffa2c92ee63268c76e086a49d625f79d61dadf2e0b9a94cf"
     },
     {
       "path": "lead/LEAD_PLAYBOOK.md",
-      "sha256": "c1612efdd7e54c8e116cf225dac2b38ccf51b89ef5dab29c9975a761e25b9501"
+      "sha256": "3471620f1b8d70facbe79a3f2cc147e2ad8f0bfa6e1f1af23466abdc84d6467b"
     },
     {
       "path": "lead/LEAD_USER_START.md",
-      "sha256": "d2290dc9ac88cb80bdeb48cfaa9daf6b5d1fd914d7ed1a548d4464c057cdf5c4"
+      "sha256": "28743756b1b85c2a8c2448b42cf40017d1cce68108a6936796e90a62ff991d9d"
     },
     {
       "path": "lead/LESSONS.md",
@@ -236,6 +312,10 @@
     {
       "path": "lead/PENDING_DECISIONS.md",
       "sha256": "340fd40aec41860db07cca74b5ccb972cb5605d95bcf30462a864386a610ca92"
+    },
+    {
+      "path": "lead/PLANNING_STATE.json",
+      "sha256": "33908868f61262964e504456b9113399d9f73fe77d999c0415ff2fea99723879"
     },
     {
       "path": "lead/PROJECT_PLAN.md",
@@ -259,7 +339,27 @@
     },
     {
       "path": "lead/WORKFLOW.md",
-      "sha256": "d436e3a7a103e0d30824486bc4af8f0066740fe36f1714962e5f0952091e070b"
+      "sha256": "57ef474e0f0dc9b93529d30bd2f1c9c821362b5997bff75951016f7d8336cd9e"
+    },
+    {
+      "path": "lead/diagnostics/DIAGNOSTICS_STATE.json",
+      "sha256": "63b9ff2a3c22de8002bad2eede009cd8948183c7f908bd065a1b9783e5c88cbf"
+    },
+    {
+      "path": "lead/diagnostics/proposals/_TEMPLATE.md",
+      "sha256": "3752e60bd5822d8670b3445255f58163edb63b21ed057e96bc5d8f4dc6c4cef2"
+    },
+    {
+      "path": "lead/diagnostics/reports/_TEMPLATE.md",
+      "sha256": "a74c236165ec3ae9db556479ea53d7b82f878e9cf19be54c8d1c9de8f0141264"
+    },
+    {
+      "path": "lead/ideation/IDEATION_STATE.json",
+      "sha256": "23383f6463c77b97dbbd3a8080ca4e2873ea18a2870930c4586f75e144a7d666"
+    },
+    {
+      "path": "lead/ideation/research/_TEMPLATE.md",
+      "sha256": "bae6c35db0f046952e12deeeeb0cfe9b4f956847da5a78175d3ed0752e9f0daf"
     },
     {
       "path": "lead/integrations/STITCH.md",
@@ -291,7 +391,7 @@
     },
     {
       "path": "lead/sprints/_TEMPLATE.md",
-      "sha256": "387f0520da5f7f3585a311ae30b21223616cf8bcc50ad99f60af25e996d7a36b"
+      "sha256": "3b2fbd69b45991eb52bdba160f97fceadc7486e097f7985d2e4e1b60b9ca96ba"
     },
     {
       "path": "lead/tasks/_TEMPLATE.md",
@@ -303,11 +403,11 @@
     },
     {
       "path": "scripts/agent-kit.mjs",
-      "sha256": "079548dbf845362ee10eae8ee3420d7e0f0611da3db47de63d206d043dba8842"
+      "sha256": "36913ddf40b3597cebaf125f03981a471abfa5bae889de69b3c194230e0328ac"
     },
     {
       "path": "scripts/agent-policy-check.mjs",
-      "sha256": "48aac60c96ae31e7a3f443668aacd676db3bfd2dde38a4460c6a0f93bdb7daec"
+      "sha256": "6cde262906cd90ab544b2b574cf4363ff76b685a0d43007163f8ede96f51fea1"
     },
     {
       "path": "scripts/lead-sync-check.mjs",
@@ -315,7 +415,7 @@
     },
     {
       "path": "agent-project.config.json",
-      "sha256": "ba9fff168f70a338db1d6668d9539d42ccf511caaeb9ffe87a315421bdf4e8e1"
+      "sha256": "72dc4050fcfa87a9f799f0f227c4a9a28253dc4beb10ccc22009ed801d1c06bb"
     }
   ]
 }

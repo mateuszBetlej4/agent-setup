@@ -1,6 +1,6 @@
 # Agent-Setup — Reusable multi-agent project system
 
-A **portable kit** for Cursor-based projects: project-adaptive agent fleets, plan-driven sprint grooming, ordered tasks, persistent lead autopilot, test evidence, handoffs, learning loops, hooks, and safe Git commands.
+A **portable kit** for Cursor-based projects: optional evidence-backed project ideation, project-adaptive agent fleets, plan-driven sprint grooming, ordered tasks, persistent lead autopilot, periodic incremental diagnostics, test evidence, handoffs, learning loops, hooks, and safe Git commands.
 
 Extracted and generalized from the [Satisfy Kingdom](https://github.com/) agent system (GameMaker). Use on **any** codebase (web, game, backend, tools).
 
@@ -18,6 +18,8 @@ Extracted and generalized from the [Satisfy Kingdom](https://github.com/) agent 
 | **`.cursor/hooks/`** | sessionStart inject, subagent logs, file-edit audit |
 | **`AGENTS.md`** | Entry point for humans and AI |
 | **`scripts/`** | installer + deterministic policy checks |
+| **`lead/diagnostics/`** | Versioned whole-project health reviews and user-gated maintenance proposals |
+| **`lead/ideation/`** | Optional pre-plan opportunity research and idea-selection provenance |
 
 ---
 
@@ -30,11 +32,13 @@ cd "C:\path\to\YourProject"
 
 Then:
 
-1. Reload Cursor and start a lead chat with `@lead-session`.
-2. Run `/lead-resume`, then `/lead-fleet`; the lead inspects the repo and builds the specialist roster.
-3. Fill the ordered outcomes in `lead/PROJECT_PLAN.md`, then run `/sprint-groom`.
-4. Create/activate the proposed sprint and its ordered tasks.
-5. Run `node scripts/agent-policy-check.mjs`.
+1. If you do not yet know what to build, start an optional `@idea-session` and run `/idea-start` with your vague prompt.
+2. Reload Cursor and start a lead chat with `@lead-session`.
+3. Run `/lead-resume`; answer the initial Plan Mode question.
+4. In Plan Mode, define or review the idea, modular project structure, architecture, quality model, and ordered outcomes.
+5. Run `/lead-fleet`, then `/sprint-groom`.
+6. Create/activate the proposed sprint and its ordered tasks.
+7. Run `node scripts/agent-policy-check.mjs`.
 
 Full guide: [INSTALL.md](./INSTALL.md)
 
@@ -50,6 +54,28 @@ Full guide: [INSTALL.md](./INSTALL.md)
 6. **Evidence and learning persist** — test reports and verified lessons survive chat history.
 7. **Plan before expansion** — unfinished plan outcomes are consumed first; post-plan sprints require grooming research.
 8. **Persistent but bounded autonomy** — `/autopilot` runs the closed loop until stopped, while remote/destructive/high-impact actions remain gated.
+9. **Plan Mode before execution** — the lead first offers planning or review, covering product intent and maintainable modular structure.
+10. **Independent diagnostics** — a periodic session compares project changes and prior coverage; findings become work only after user approval.
+11. **Optional researched ideation** — vague ambitions become user-selected concepts and initial plans before Lead takes over.
+
+### Optional project ideation
+
+When you want to build something but do not yet have a project idea, open a separate Cursor chat with `@idea-session` and run:
+
+```text
+/idea-start
+```
+
+Give it a vague prompt such as wanting to use a local Llama or Gemma model. It asks focused questions, searches the web for current problems, comparable products, technical capabilities, and constraints, then presents 3–5 scored concepts. After you select a direction, it writes the project brief, modular architecture, development guide, and ordered project plan. It cannot create tasks, sprints, agents, or code, and it refuses to run once a substantive project exists.
+
+### Initial Plan Mode
+
+The first lead session detects planning readiness and asks:
+
+- Missing/partial plan: enter Plan Mode first?
+- Existing plan: review, expand, update, or continue unchanged?
+
+Use `/lead-plan` anytime and `/lead-plan-reset` to reopen the initial gate.
 
 ### Autopilot
 
@@ -65,6 +91,12 @@ The lead continuously selects the next ordered action, delegates, tests, reviews
 ```
 
 Autopilot never pushes, deploys, publishes, spends money, changes credentials, or performs destructive/high-impact decisions without separate authorization.
+
+### Periodic diagnostics
+
+Open a separate Cursor chat with `@diagnostics-session` and run `/diagnostics-start`. The agent reviews the full project state, compares the current repository with the previous diagnostic baseline, revisits old findings, and records exactly what it covered. It writes `DIAG-NNN` reports and maintenance proposals without touching product code.
+
+When you decide to address findings, return to the lead and run `/diagnostics-adopt` for all or selected findings. This creates the next ordered maintenance sprint; the normal delegation, testing, review, lesson, and handoff loop remains mandatory.
 
 ---
 
@@ -89,7 +121,7 @@ YourProject/
   .cursor/
     agents/  hooks/  rules/  commands/
   lead/
-    LEAD_PLAYBOOK.md  PROJECT_PLAN.md  SPRINTS.md  sprints/  tasks/  ADR/  integrations/  runs/
+    LEAD_PLAYBOOK.md  PLANNING_STATE.json  PROJECT_PLAN.md  SPRINTS.md  sprints/  tasks/  ideation/  diagnostics/  ADR/  integrations/  runs/
   docs/                 # you create — product + architecture
   scripts/
     agent-policy-check.mjs
@@ -122,5 +154,5 @@ The lead will create a prompt pack under `lead/integrations/stitch/` for Google 
 
 ## Version
 
-**Kit version:** 2.0.0
+**Kit version:** 2.2.0
 **Source:** Satisfy Kingdom agent system (2026-05-21)

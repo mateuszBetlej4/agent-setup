@@ -64,6 +64,12 @@ Edit **`agent-project.config.json`**:
     "allowToolInstallWithoutApproval": false,
     "preferredCommands": []
   },
+  "planning": {
+    "requireInitialPlanChoice": true,
+    "projectBrief": "docs/PROJECT_BRIEF.md",
+    "planFile": "lead/PROJECT_PLAN.md",
+    "requireSprintForTasks": true
+  },
   "defaultAgents": [
     { "id": "implementer", "domain": "Temporary implementation fallback" },
     { "id": "test-engineer", "domain": "Targeted tests and reports" },
@@ -87,20 +93,32 @@ Edit **`lead/PROJECT_PLAN.md`**:
 
 ---
 
-## Step 3 — Add product docs (you write)
+## Step 3 — Resolve the initial Plan Mode gate
 
-Create at minimum:
+The installer creates structured drafts:
 
-- `docs/DEVELOPMENT_GUIDE.md` — vision, loops, MVP criteria
-- `docs/ARCHITECTURE.md` — how code is organized
+- `docs/PROJECT_BRIEF.md` — idea, users, goals, requirements, success measures
+- `docs/ARCHITECTURE.md` — components, directory/file structure, contracts, data, testing
+- `docs/DEVELOPMENT_GUIDE.md` — development and quality conventions
+- `lead/PROJECT_PLAN.md` — ordered delivery outcomes
 
-Point `agent-project.config.json` at these paths.
+On first lead start, `/lead-plan` detects whether these are missing, partial, or already established. It asks whether to plan first, or—when plans exist—whether to review, expand, update, or continue unchanged. Planning remains read-only until the user approves the result.
+
+If you have only a vague ambition and no project direction yet, use the optional pre-lead flow first:
+
+1. Open a dedicated chat with `@idea-session`.
+2. Paste `lead/IDEA_USER_START.md` and run `/idea-start` with your prompt.
+3. Let it ask questions, search the web, and present scored project concepts.
+4. Select/approve one concept. The ideator writes the four initial planning documents and stops.
+5. Return to `@lead-session`; Lead reviews the generated package before any execution.
+
+The ideator is intentionally unavailable after a substantive plan, sprint, or task exists.
 
 ---
 
 ## Step 4 — Build the project-specific fleet
 
-Start the lead chat and run `/lead-fleet`. The lead inspects manifests, package boundaries, test configuration, and architecture, then creates a lean roster with explicit ownership. Next run `/sprint-groom`: it consumes unfinished plan outcomes first, or creates a dated research brief before post-plan expansion. The installed `implementer` is only a temporary fallback; `test-engineer` remains the evidence specialist.
+After the planning gate is resolved, run `/lead-fleet`. The lead inspects manifests, package boundaries, test configuration, and architecture, then creates a lean roster with explicit ownership. Next run `/sprint-groom`: it consumes unfinished plan outcomes first, or creates a dated research brief before post-plan expansion. The installed `implementer` is only a temporary fallback; `test-engineer` remains the evidence specialist.
 
 ---
 
@@ -112,10 +130,21 @@ Start the lead chat and run `/lead-fleet`. The lead inspects manifests, package 
    - `@` → Rules → **lead-session**
    - Paste first message from `lead/LEAD_USER_START.md`
 4. Run `/lead-resume` — should match ProjectState and active task files.
-5. Run `/lead-fleet` before implementation delegation.
-6. Run `/sprint-groom`, `/sprint-new`, and `/sprint-start`; create tasks only inside that sprint.
-7. Optional: run `/autopilot` to let the lead execute the ordered closed loop until `/autopilot-stop` or a hard blocker.
-5. If product design is still thin, run `/design-stitch` to create a Google Stitch prompt pack.
+5. Answer the initial `/lead-plan` question; use Plan Mode to create/review/update plans or explicitly continue.
+6. Run `/lead-fleet` before implementation delegation.
+7. Run `/sprint-groom`, `/sprint-new`, and `/sprint-start`; create tasks only inside that sprint.
+8. Optional: run `/autopilot` to let the lead execute the ordered closed loop until `/autopilot-stop` or a hard blocker.
+9. If product design is still thin, run `/design-stitch` to create a Google Stitch prompt pack.
+
+### Periodic diagnostics chat
+
+Every few sprints—or after a significant expansion—open a separate Cursor chat:
+
+1. Attach `@diagnostics-session`.
+2. Paste the startup message from `lead/DIAGNOSTICS_USER_START.md`.
+3. Run `/diagnostics-start`; the agent compares the current baseline with prior diagnostics and records coverage in `lead/diagnostics/reports/DIAG-NNN.md`.
+4. Review its maintenance proposal. The diagnostics agent does not change product code or delivery state.
+5. When you choose to address findings, return to the lead chat and invoke `/diagnostics-adopt` with the selected finding IDs. This creates the next ordered maintenance sprint.
 
 ---
 
@@ -169,6 +198,10 @@ Preview first:
 Then re-run with `-Force` to refresh template-managed files. Overwritten files are backed up. Obsolete unmodified managed files are also backed up and removed; locally modified or operational files remain protected.
 
 When upgrading from a version that predates sprint metadata, create the first migration sprint and run `/task-migrate-sprints`. This assigns existing tasks in task-ID order without changing their IDs or lifecycle state; review the resulting order before activation.
+
+Version 2.1 adds `lead/diagnostics/`. Its state file is protected during later forced upgrades, so numbered reports, coverage history, and proposals are not reset.
+
+Version 2.2 adds the optional `@idea-session`. Its research/state is also protected; forced upgrades do not erase completed idea provenance.
 
 ---
 
