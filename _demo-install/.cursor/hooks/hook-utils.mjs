@@ -139,9 +139,10 @@ export function runPolicyCheck({ skipGit = true, timeout = 8000 } = {}) {
     windowsHide: true,
     maxBuffer: 1024 * 1024,
   });
+  if (result.error) return { ok: null, skipped: true, status: null, timedOut: result.error.code === "ETIMEDOUT", summary: `Policy process unavailable: ${result.error.code || result.error.message}` };
   const output = `${result.stdout || ""}\n${result.stderr || ""}`.trim();
   const summary = output.split(/\r?\n/).filter(Boolean).slice(-3).join(" | ") || "No output";
-  return { ok: result.status === 0, status: result.status, timedOut: result.error?.code === "ETIMEDOUT", summary };
+  return { ok: result.status === 0, skipped: false, status: result.status, timedOut: false, summary };
 }
 
 export function enqueueTestReview(taskId, status, actor = "unknown") {
@@ -176,6 +177,34 @@ export function readRecentHookWarnings(limit = 5) {
 
 export function readAutopilotState() {
   try { return JSON.parse(readProjectFile("lead/AUTOPILOT.json")); } catch { return { status: "idle", stopRequested: false }; }
+}
+
+export function readDiagnosticsState() {
+  try { return JSON.parse(readProjectFile("lead/diagnostics/DIAGNOSTICS_STATE.json")); } catch { return { status: "idle", nextRun: 1, currentRun: null, history: [] }; }
+}
+
+export function readIdeationState() {
+  try { return JSON.parse(readProjectFile("lead/ideation/IDEATION_STATE.json")); } catch { return { status: "idle", nextRun: 1, currentRun: null, history: [] }; }
+}
+
+export function parsePlanningReadiness() {
+  const config = loadProjectConfig();
+  const state = (() => { try { return JSON.parse(readProjectFile("lead/PLANNING_STATE.json")); } catch { return { onboardingComplete: false }; } })();
+  const planning = config.planning || {};
+  const inspect = (rel, signals = []) => {
+    const text = readProjectFile(rel);
+    const explicit = text.match(/\*\*Planning status:\*\*\s*`([^`]+)`/i)?.[1]?.toLowerCase();
+    const placeholder = signals.some((signal) => text.includes(signal));
+    return Boolean(text) && !placeholder && (explicit ? !["draft", "missing"].includes(explicit) : text.trim().length >= 500);
+  };
+  const brief = inspect(planning.projectBrief || "docs/PROJECT_BRIEF.md", ["What problem should this project solve?", "Define the smallest meaningful outcome."]);
+  const architecture = inspect(config.architectureDoc || "docs/ARCHITECTURE.md", ["<feature-or-domain>", "Describe users, external systems"]);
+  const development = inspect(config.designDoc || "docs/DEVELOPMENT_GUIDE.md", ["Add language, framework, formatting"]);
+  const planText = readProjectFile(planning.planFile || "lead/PROJECT_PLAN.md");
+  const delivery = /\|\s*\d+\s*\|\s*PLAN-\d{3}\s*\|/i.test(planText) && !planText.includes("Define the first concrete project outcome");
+  const count = [brief, architecture, development, delivery].filter(Boolean).length;
+  const readiness = delivery || count >= 2 ? "existing" : count > 0 ? "partial" : "missing";
+  return { readiness, onboardingComplete: Boolean(state.onboardingComplete), lastChoice: state.lastChoice || null, planRevision: state.planRevision || 0 };
 }
 
 export function normalizePath(p) {

@@ -12,6 +12,9 @@ import {
   readPendingTestQueue,
   readRecentHookWarnings,
   readAutopilotState,
+  parsePlanningReadiness,
+  readDiagnosticsState,
+  readIdeationState,
 } from "./hook-utils.mjs";
 
 const input = readStdinJson();
@@ -32,6 +35,9 @@ const policy = runPolicyCheck({ skipGit: true });
 const testQueue = readPendingTestQueue();
 const warnings = readRecentHookWarnings();
 const autopilot = readAutopilotState();
+const planning = parsePlanningReadiness();
+const diagnostics = readDiagnosticsState();
+const ideation = readIdeationState();
 
 const additional_context = [
   `## ${cfg.projectName} — session hook (auto)`,
@@ -42,15 +48,26 @@ const additional_context = [
   `**Active tasks:** ${active}`,
   `**Sprint:** current ${currentSprint} | next id ${nextSprint}`,
   `**Fleet:** ${fleet.status || "pending"}${fleet.lastBuilt ? ` (built ${fleet.lastBuilt})` : ""}`,
-  `**Policy check:** ${policy.ok ? "PASS" : `ATTENTION — ${policy.summary}`}`,
+  `**Policy check:** ${policy.ok === true ? "PASS" : policy.skipped ? `UNAVAILABLE — ${policy.summary}` : `ATTENTION — ${policy.summary}`}`,
   `**Test queue:** ${testQueue.length ? testQueue.join(", ") : "empty"}`,
   `**Autopilot:** ${autopilot.status || "idle"}${autopilot.stopRequested ? " (STOP REQUESTED)" : ""}${autopilot.currentAction ? ` | ${autopilot.currentAction}` : ""}`,
+  `**Planning:** ${planning.readiness} | initial gate ${planning.onboardingComplete ? "complete" : "OPEN"}${planning.lastChoice ? ` | last choice ${planning.lastChoice}` : ""}`,
+  `**Diagnostics:** ${diagnostics.status || "idle"}${diagnostics.currentRun ? ` | ${diagnostics.currentRun}` : ""} | next DIAG-${String(diagnostics.nextRun || 1).padStart(3, "0")}`,
+  `**Ideation:** ${ideation.status || "idle"}${ideation.currentRun ? ` | ${ideation.currentRun}` : ""}`,
   warnings.length ? `**Recent hook warnings:** ${warnings.map((warning) => warning.message).join("; ")}` : "",
   `**Session:** ${mode} (${isBg})`,
   "",
   "### If you are LEAD this chat",
-  autopilot.status === "running" && !autopilot.stopRequested
+  !planning.onboardingComplete
+    ? planning.readiness === "existing"
+      ? "- FIRST ACTION — PLANNING GATE: ask whether the user wants to review, expand, update, or continue the existing plan. Record the answer via `/lead-plan`; do not begin execution first."
+      : "- FIRST ACTION — PLANNING GATE: ask whether the user wants to enter Plan Mode to define the idea, modular project structure, architecture, and delivery plan. Record the answer via `/lead-plan`; do not begin execution first."
+    : "",
+  autopilot.status === "running" && !autopilot.stopRequested && planning.onboardingComplete
     ? "- AUTOPILOT IS RUNNING: read lead/AUTOPILOT.md and resume `/autopilot` control loop after consistency checks; do not wait for routine approval."
+    : "",
+  autopilot.status === "running" && !planning.onboardingComplete
+    ? "- Autopilot cannot resume until the planning gate is resolved; block autonomous execution and run `/lead-plan`."
     : "",
   autopilot.stopRequested || autopilot.status === "stopped"
     ? "- Autopilot is stopped: do not resume autonomous work unless the user invokes `/autopilot` again."
@@ -61,12 +78,23 @@ const additional_context = [
   "- Work via lead/tasks/TASK-XXX.md; you set `done` after review.",
   fleet.status !== "ready" ? "- Fleet is not ready: run `/lead-fleet` before implementation delegation." : "",
   "- Triage lead/LESSONS_INBOX.md; only verified prevention is promoted to LESSONS.md.",
-  policy.ok ? "" : "- Resolve automatic policy-check findings before delegation.",
+  "- Review ready diagnostics proposals when the user asks; never adopt them without explicit approval.",
+  !planning.onboardingComplete && planning.readiness === "missing" ? "- If the user has only a vague ambition and wants help choosing a project, offer the optional dedicated @idea-session instead of inventing an implementation plan." : "",
+  policy.ok === false ? "- Resolve automatic policy-check findings before delegation." : "",
   "- Delegate: `Use the <project-specific-agent> subagent to complete TASK-XXX`.",
   designKickoff?.enabled && designKickoff?.askOnLeadStart
     ? "- If design docs are missing/thin: ask whether to run `/design-stitch` in prompt-only mode."
     : "",
   "- Commands: /autopilot, /autopilot-stop, /autopilot-status, /lead-resume, /lead-fleet, /sprint-groom, /task-new, /lead-delegate, /task-close, /sprint-close, /lead-handoff",
+  "",
+  "### If this is the dedicated DIAGNOSTICS chat",
+  "- Attach rule `diagnostics-session`; read `.cursor/agents/diagnostics.md` and run `/diagnostics-status`.",
+  "- Resume an active run or create the next numbered run. Compare prior coverage and repository changes.",
+  "- Write only under lead/diagnostics; never implement fixes or create canonical delivery work.",
+  "",
+  "### If this is the optional IDEA chat",
+  "- Attach rule `idea-session`; run `/idea-status` before research.",
+  "- Use only when no substantive plan or delivery records exist. Research, facilitate user selection, and write the four planning documents—nothing executable.",
   "",
   "### If you are a dev subagent (Task tool)",
   "- Read your assigned task, linked docs, and relevant verified lessons.",
