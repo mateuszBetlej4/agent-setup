@@ -2,6 +2,8 @@
 /** Deterministic lifecycle helpers used by Agent-Setup slash commands. */
 import fs from "fs";
 import path from "path";
+import crypto from "crypto";
+import { spawnSync } from "child_process";
 import { fileURLToPath } from "url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -9,6 +11,11 @@ const TASKS = path.join(ROOT, "lead", "tasks");
 const SPRINTS = path.join(ROOT, "lead", "sprints");
 const REPORTS = path.join(ROOT, "lead", "test-reports");
 const AUTOPILOT = path.join(ROOT, "lead", "AUTOPILOT.json");
+const PLANNING_STATE = path.join(ROOT, "lead", "PLANNING_STATE.json");
+const DIAGNOSTICS = path.join(ROOT, "lead", "diagnostics");
+const DIAGNOSTICS_STATE = path.join(DIAGNOSTICS, "DIAGNOSTICS_STATE.json");
+const IDEATION = path.join(ROOT, "lead", "ideation");
+const IDEATION_STATE = path.join(IDEATION, "IDEATION_STATE.json");
 const VALID = new Set(["backlog", "ready", "in_progress", "review", "done", "cancelled"]);
 const VALID_SPRINT = new Set(["planned", "active", "completed", "cancelled"]);
 const VALID_SPRINT_TYPES = new Set(["delivery", "improvement", "refactor", "quality", "research", "maintenance"]);
@@ -164,6 +171,245 @@ function planItems() {
 function projectConfig() {
   try { return JSON.parse(read(path.join(ROOT, "agent-project.config.json"))); } catch { return {}; }
 }
+function planningState() {
+  try { return JSON.parse(read(PLANNING_STATE)); } catch { return { version: 1, onboardingComplete: false, planRevision: 0 }; }
+}
+function diagnosticsState() {
+  try { return JSON.parse(read(DIAGNOSTICS_STATE)); } catch { return { version: 1, status: "idle", nextRun: 1, currentRun: null, history: [], coverage: {} }; }
+}
+function ideationState() {
+  try { return JSON.parse(read(IDEATION_STATE)); } catch { return { version: 1, status: "idle", nextRun: 1, currentRun: null, history: [] }; }
+}
+function ideaId(number) { return `IDEA-${String(number).padStart(3, "0")}`; }
+function ideaResearchFile(id) { return path.join(IDEATION, "research", `${id}.md`); }
+function hasDeliveryRecords() { return taskFiles().length > 0 || sprintFiles().length > 0; }
+function ideationEligibility() {
+  const planning = planningReadiness();
+  const eligible = planning.readiness !== "existing" && !hasDeliveryRecords();
+  return { eligible, reason: eligible ? "No substantive project plan or delivery records exist" : planning.readiness === "existing" ? "A substantive plan already exists; use the Lead planning review flow" : "Delivery records already exist; ideation cannot rewrite an active project", planning, hasDeliveryRecords: hasDeliveryRecords() };
+}
+function ideationStatus() {
+  console.log(JSON.stringify({ state: ideationState(), eligibility: ideationEligibility() }, null, 2));
+}
+function ideationStart() {
+  const eligibility = ideationEligibility();
+  if (!eligibility.eligible) fail(eligibility.reason);
+  const state = ideationState();
+  if (state.status === "running") {
+    console.log(JSON.stringify({ id: state.currentRun, resumed: true, prompt: state.prompt, research: path.relative(ROOT, ideaResearchFile(state.currentRun)).replace(/\\/g, "/") }, null, 2));
+    return;
+  }
+  if (state.status === "blocked" && state.currentRun && fs.existsSync(ideaResearchFile(state.currentRun))) {
+    state.status = "running";
+    state.blocker = null;
+    state.resumedAt = new Date().toISOString();
+    writeJsonAtomic(IDEATION_STATE, state);
+    console.log(JSON.stringify({ id: state.currentRun, resumed: true, prompt: state.prompt, research: path.relative(ROOT, ideaResearchFile(state.currentRun)).replace(/\\/g, "/") }, null, 2));
+    return;
+  }
+  const prompt = arg("prompt");
+  if (!prompt) fail("--prompt is required");
+  const id = ideaId(Number(state.nextRun || 1));
+  let research = read(path.join(IDEATION, "research", "_TEMPLATE.md"));
+  if (!research) fail("Missing ideation research template");
+  research = research.replaceAll("IDEA-XXX", id).replace("YYYY-MM-DD", today()).replace("USER_PROMPT", prompt);
+  write(ideaResearchFile(id), research);
+  state.status = "running";
+  state.currentRun = id;
+  state.prompt = prompt;
+  state.startedAt = new Date().toISOString();
+  state.blocker = null;
+  writeJsonAtomic(IDEATION_STATE, state);
+  console.log(JSON.stringify({ id, prompt, research: path.relative(ROOT, ideaResearchFile(id)).replace(/\\/g, "/") }, null, 2));
+}
+function ideationComplete() {
+  const state = ideationState();
+  const id = arg("id", state.currentRun || "").toUpperCase();
+  if (state.status !== "running" || id !== state.currentRun) fail(`Ideation run ${id || "(none)"} is not active`);
+  const selected = arg("selected");
+  if (!selected) fail("--selected is required");
+  const researchFile = ideaResearchFile(id);
+  let research = read(researchFile);
+  if (!research) fail(`Missing research record for ${id}`);
+  const urls = (research.match(/https?:\/\/[^\s)>|]+/g) || []).filter((url) => !/example\.com/i.test(url));
+  if (urls.length < 2) fail(`${id} requires at least two cited web sources before completion`);
+  if (/\|\s*OPTION-\d+\s*\|/i.test(research) || /—/i.test(research.match(/## Recommendation[\s\S]*?(?=\n## |$)/i)?.[0] || "")) fail(`${id} still contains incomplete option/recommendation placeholders`);
+  if (hasDeliveryRecords()) fail("Ideation cannot complete after sprint/task delivery records have been created");
+  const readiness = planningReadiness();
+  if (!Object.values(readiness.documents).every((document) => document.complete)) fail("All four canonical planning documents must be substantive before ideation completion");
+  research = research.replace("**Status:** `researching`", "**Status:** `completed`").replace("**Selected concept:** —", `**Selected concept:** ${selected}`);
+  write(researchFile, research);
+  const completedAt = new Date().toISOString();
+  const entry = { id, prompt: state.prompt, selected, completedAt, research: path.relative(ROOT, researchFile).replace(/\\/g, "/") };
+  state.history = [...(state.history || []), entry];
+  state.status = "completed";
+  state.currentRun = null;
+  state.completedAt = completedAt;
+  state.nextRun = Number(id.slice(-3)) + 1;
+  writeJsonAtomic(IDEATION_STATE, state);
+  const planning = planningState();
+  planning.onboardingComplete = false;
+  planning.lastChoice = null;
+  planning.notes = `${id} produced an initial plan; Lead review is required`;
+  writeJsonAtomic(PLANNING_STATE, planning);
+  console.log(JSON.stringify({ ...entry, leadHandoff: "Open @lead-session and review/expand/update/continue the generated plan via /lead-plan" }, null, 2));
+}
+function ideationBlock() {
+  const state = ideationState();
+  if (state.status !== "running") fail("No ideation run is active");
+  state.status = "blocked";
+  state.blocker = arg("reason", "user decision or evidence required");
+  state.blockedAt = new Date().toISOString();
+  writeJsonAtomic(IDEATION_STATE, state);
+  console.log(JSON.stringify(state, null, 2));
+}
+function diagnosticId(number) { return `DIAG-${String(number).padStart(3, "0")}`; }
+function repositoryBaseline(previousCommit = null) {
+  const head = spawnSync("git", ["-C", ROOT, "rev-parse", "HEAD"], { encoding: "utf8", shell: false });
+  const status = spawnSync("git", ["-C", ROOT, "status", "--porcelain"], { encoding: "utf8", shell: false });
+  const files = status.status === 0 ? status.stdout.split(/\r?\n/).filter(Boolean).map((line) => line.slice(3).split(" -> ").pop().replace(/^"|"$/g, "")).sort() : [];
+  const commit = head.status === 0 ? head.stdout.trim() : null;
+  const diff = previousCommit && commit && previousCommit !== commit
+    ? spawnSync("git", ["-C", ROOT, "diff", "--name-only", previousCommit, commit], { encoding: "utf8", shell: false })
+    : null;
+  const committedChanges = diff?.status === 0 ? diff.stdout.split(/\r?\n/).filter(Boolean) : [];
+  const changedSincePrevious = [...new Set([...committedChanges, ...files])].sort();
+  const fingerprint = crypto.createHash("sha256").update(`${commit || "no-head"}\n${files.join("\n")}`).digest("hex").slice(0, 16);
+  return { commit, dirtyFiles: files, changedSincePrevious, fingerprint };
+}
+function diagnosticReportFile(id) { return path.join(DIAGNOSTICS, "reports", `${id}.md`); }
+function diagnosticProposalFile(id) { return path.join(DIAGNOSTICS, "proposals", `${id}-MAINTENANCE.md`); }
+function diagnosticsStatus() {
+  const state = diagnosticsState();
+  const previous = state.history.at(-1) || null;
+  console.log(JSON.stringify({ state, currentBaseline: repositoryBaseline(previous?.baseline?.commit), latestReport: previous }, null, 2));
+}
+function diagnosticsStart() {
+  const state = diagnosticsState();
+  if (state.status === "running") fail(`${state.currentRun} is already running`);
+  if (state.status === "blocked" && state.currentRun && fs.existsSync(diagnosticReportFile(state.currentRun))) {
+    state.status = "running";
+    state.blocker = null;
+    state.resumedAt = new Date().toISOString();
+    writeJsonAtomic(DIAGNOSTICS_STATE, state);
+    console.log(JSON.stringify({ id: state.currentRun, resumed: true, report: path.relative(ROOT, diagnosticReportFile(state.currentRun)).replace(/\\/g, "/") }, null, 2));
+    return;
+  }
+  const number = Number(state.nextRun || 1);
+  const id = diagnosticId(number);
+  const previous = state.history.at(-1) || null;
+  const baseline = repositoryBaseline(previous?.baseline?.commit);
+  let report = read(path.join(DIAGNOSTICS, "reports", "_TEMPLATE.md"));
+  let proposal = read(path.join(DIAGNOSTICS, "proposals", "_TEMPLATE.md"));
+  if (!report || !proposal) fail("Missing diagnostics report/proposal templates");
+  report = report.replaceAll("DIAG-XXX", id).replace("YYYY-MM-DD", today()).replace("PREVIOUS_RUN", previous?.id || "none").replace("BASELINE_FINGERPRINT", baseline.fingerprint).replace("BASELINE_COMMIT", baseline.commit || "unavailable");
+  proposal = proposal.replaceAll("DIAG-XXX", id).replace("YYYY-MM-DD", today());
+  write(diagnosticReportFile(id), report);
+  write(diagnosticProposalFile(id), proposal);
+  state.status = "running";
+  state.currentRun = id;
+  state.startedAt = new Date().toISOString();
+  state.previousRun = previous?.id || null;
+  state.baseline = baseline;
+  state.blocker = null;
+  writeJsonAtomic(DIAGNOSTICS_STATE, state);
+  console.log(JSON.stringify({ id, report: path.relative(ROOT, diagnosticReportFile(id)).replace(/\\/g, "/"), proposal: path.relative(ROOT, diagnosticProposalFile(id)).replace(/\\/g, "/"), previousRun: state.previousRun, baseline }, null, 2));
+}
+function diagnosticsComplete() {
+  const state = diagnosticsState();
+  const id = (arg("id", state.currentRun || "")).toUpperCase();
+  if (state.status !== "running" || id !== state.currentRun) fail(`Diagnostics run ${id || "(none)"} is not active`);
+  const reportFile = diagnosticReportFile(id);
+  const proposalFile = diagnosticProposalFile(id);
+  let report = read(reportFile);
+  let proposal = read(proposalFile);
+  if (!report || !proposal) fail(`Missing report or proposal for ${id}`);
+  const summary = arg("summary");
+  const areas = arg("areas").split(",").map((value) => value.trim()).filter(Boolean);
+  if (!summary || !areas.length) fail("--summary and comma-separated --areas are required");
+  if (/\|\s*FINDING-XXX\s*\|/i.test(report)) fail(`Replace the placeholder finding row in ${path.relative(ROOT, reportFile)} before completion`);
+  report = report.replace("**Run status:** `running`", "**Run status:** `completed`").replace("**Executive summary:** —", `**Executive summary:** ${summary}`);
+  proposal = proposal.replace("**Proposal status:** `draft`", "**Proposal status:** `ready_for_user_review`");
+  write(reportFile, report);
+  write(proposalFile, proposal);
+  const completedAt = new Date().toISOString();
+  const entry = { id, completedAt, baseline: state.baseline, coverage: areas, report: path.relative(ROOT, reportFile).replace(/\\/g, "/"), proposal: path.relative(ROOT, proposalFile).replace(/\\/g, "/"), summary };
+  state.history = [...(state.history || []), entry];
+  state.coverage ||= {};
+  for (const area of areas) state.coverage[area] = { lastRun: id, reviewedAt: completedAt };
+  state.status = "completed";
+  state.currentRun = null;
+  state.completedAt = completedAt;
+  state.nextRun = Number(id.slice(-3)) + 1;
+  writeJsonAtomic(DIAGNOSTICS_STATE, state);
+  console.log(JSON.stringify(entry, null, 2));
+}
+function diagnosticsBlock() {
+  const state = diagnosticsState();
+  if (state.status !== "running") fail("No diagnostics run is active");
+  state.status = "blocked";
+  state.blocker = arg("reason", "unspecified blocker");
+  state.blockedAt = new Date().toISOString();
+  writeJsonAtomic(DIAGNOSTICS_STATE, state);
+  console.log(JSON.stringify(state, null, 2));
+}
+function planningDocument(pathValue, templateSignals = []) {
+  const file = path.isAbsolute(pathValue) ? pathValue : path.join(ROOT, pathValue);
+  const text = read(file);
+  const explicit = text.match(/\*\*Planning status:\*\*\s*`([^`]+)`/i)?.[1]?.toLowerCase();
+  const placeholder = templateSignals.some((signal) => text.includes(signal));
+  const substantial = text.trim().length >= 500;
+  return { path: pathValue, exists: Boolean(text), explicitStatus: explicit || null, complete: Boolean(text) && !placeholder && (explicit ? !["draft", "missing"].includes(explicit) : substantial), placeholder };
+}
+function planningReadiness() {
+  const config = projectConfig();
+  const planning = config.planning || {};
+  const brief = planningDocument(planning.projectBrief || "docs/PROJECT_BRIEF.md", ["What problem should this project solve?", "Define the smallest meaningful outcome."]);
+  const architecture = planningDocument(config.architectureDoc || "docs/ARCHITECTURE.md", ["<feature-or-domain>", "Describe users, external systems"]);
+  const development = planningDocument(config.designDoc || "docs/DEVELOPMENT_GUIDE.md", ["Add language, framework, formatting"]);
+  const plan = planItems();
+  const deliveryComplete = plan.length > 0 && !plan.some((item) => /Define the first concrete project outcome/i.test(item.outcome || ""));
+  const completed = [brief.complete, architecture.complete, development.complete, deliveryComplete].filter(Boolean).length;
+  const readiness = deliveryComplete || completed >= 2 ? "existing" : completed > 0 ? "partial" : "missing";
+  return {
+    readiness,
+    onboarding: planningState(),
+    documents: { brief, architecture, development, projectPlan: { path: planning.planFile || "lead/PROJECT_PLAN.md", complete: deliveryComplete, itemCount: plan.length } },
+    recommendation: readiness === "existing" ? "Ask whether to review, expand, update, or continue unchanged." : "Ask whether to enter Plan mode before execution.",
+  };
+}
+function planStatus() { console.log(JSON.stringify(planningReadiness(), null, 2)); }
+function planChoice() {
+  const choice = arg("choice").toLowerCase();
+  if (!["plan", "review", "expand", "update", "continue", "skip"].includes(choice)) fail("--choice must be plan, review, expand, update, continue, or skip");
+  const state = planningState();
+  state.lastOfferedAt = new Date().toISOString();
+  state.lastChoice = choice;
+  state.onboardingComplete = ["continue", "skip"].includes(choice);
+  state.notes = arg("notes", state.notes || "") || null;
+  writeJsonAtomic(PLANNING_STATE, state);
+  console.log(JSON.stringify(state, null, 2));
+}
+function planComplete() {
+  const state = planningState();
+  state.onboardingComplete = true;
+  state.lastReviewedAt = new Date().toISOString();
+  state.planRevision = Number(state.planRevision || 0) + 1;
+  state.notes = arg("notes", state.notes || "Plan reviewed and accepted") || null;
+  writeJsonAtomic(PLANNING_STATE, state);
+  console.log(JSON.stringify(state, null, 2));
+}
+function planReset() {
+  const state = planningState();
+  state.onboardingComplete = false;
+  state.lastChoice = null;
+  state.notes = arg("notes", "Planning review requested again");
+  writeJsonAtomic(PLANNING_STATE, state);
+  console.log(JSON.stringify(state, null, 2));
+}
+function requirePlanningGate(action) {
+  if (projectConfig().planning?.requireInitialPlanChoice !== false && !planningState().onboardingComplete) fail(`Cannot ${action} before the initial planning choice is resolved; run /lead-plan`);
+}
 function autopilotState() {
   try { return JSON.parse(read(AUTOPILOT)); } catch { return { version: 1, status: "idle", stopRequested: false, cycle: 0 }; }
 }
@@ -179,9 +425,11 @@ function saveAutopilot(state, event, detail = {}) {
   return state;
 }
 function autopilotStart() {
-  const config = projectConfig().autopilot || {};
+  const fullConfig = projectConfig();
+  const config = fullConfig.autopilot || {};
   if (config.enabled === false) fail("Autopilot is disabled in agent-project.config.json");
   if (config.allowPush === true) fail("autopilot.allowPush must remain false; remote mutation requires explicit user action");
+  if (fullConfig.planning?.requireInitialPlanChoice !== false && !planningState().onboardingComplete) fail("Initial planning choice is incomplete; run /lead-plan before autopilot");
   const state = autopilotState();
   state.status = "running";
   state.stopRequested = false;
@@ -237,7 +485,9 @@ function selectAutopilotAction({ persist = true } = {}) {
   const tasks = taskRecords().sort((a, b) => a.sprint.localeCompare(b.sprint) || a.order - b.order);
   const active = sprints.find((sprint) => sprint.status === "active");
   let selected;
-  if (fullConfig.fleet?.status !== "ready") {
+  if (fullConfig.planning?.requireInitialPlanChoice !== false && !planningState().onboardingComplete) {
+    selected = { action: "planning_gate", reason: "initial planning choice/review is incomplete" };
+  } else if (fullConfig.fleet?.status !== "ready") {
     selected = { action: "build_fleet", reason: `fleet is ${fullConfig.fleet?.status || "pending"}` };
   } else if (active) {
     const activeTasks = tasks.filter((task) => task.sprint === active.id);
@@ -313,17 +563,23 @@ function updatePlanItems(ids, status, sprintId) {
   text = lines.join("\n").replace(/\*\*Last reviewed:\*\*[^\r\n]*/i, `**Last reviewed:** ${today()}`);
   write(file, text);
 }
-function sprintNew() {
-  const title = arg("title");
-  const goal = arg("goal");
-  const type = arg("type", "delivery");
-  const source = arg("source");
-  const sourceRef = arg("source-ref");
+function sprintNew(options = {}) {
+  requirePlanningGate("create a sprint");
+  const title = options.title || arg("title");
+  const goal = options.goal || arg("goal");
+  const type = options.type || arg("type", "delivery");
+  const source = options.source || arg("source");
+  const sourceRef = options.sourceRef || arg("source-ref");
   if (!title || !goal) fail("--title and --goal are required");
   if (!VALID_SPRINT_TYPES.has(type)) fail(`Invalid sprint type: ${type}`);
-  if (!new Set(["plan", "research"]).has(source)) fail("--source must be plan or research");
+  if (!new Set(["plan", "research", "diagnostic"]).has(source)) fail("--source must be plan, research, or diagnostic");
   if (!sourceRef) fail("--source-ref is required");
   if (source === "research" && !fs.existsSync(path.join(ROOT, sourceRef))) fail(`Research source does not exist: ${sourceRef}`);
+  if (source === "diagnostic") {
+    const proposal = read(path.isAbsolute(sourceRef) ? sourceRef : path.join(ROOT, sourceRef));
+    if (!proposal) fail(`Diagnostic proposal does not exist: ${sourceRef}`);
+    if (!/\*\*Adoption status:\*\*\s*`approved`/i.test(proposal)) fail(`Diagnostic proposal is not user-approved: ${sourceRef}`);
+  }
   const remainingPlan = planItems().filter((item) => ["planned", "in_progress"].includes(item.status));
   const planRefs = sourceRef.split(",").map((value) => value.trim().toUpperCase()).filter(Boolean);
   if (source === "plan") {
@@ -349,7 +605,26 @@ function sprintNew() {
   syncSprintRegistry();
   console.log(`${id} created: ${title}`);
 }
+function diagnosticsAdopt() {
+  requirePlanningGate("adopt diagnostics work");
+  const id = arg("id").toUpperCase();
+  if (!/^DIAG-\d{3}$/.test(id)) fail("--id must be DIAG-NNN");
+  const state = diagnosticsState();
+  if (!(state.history || []).some((entry) => entry.id === id)) fail(`${id} is not a completed diagnostics run`);
+  const proposalFile = diagnosticProposalFile(id);
+  let proposal = read(proposalFile);
+  if (!proposal) fail(`Missing maintenance proposal for ${id}`);
+  if (!/\*\*Proposal status:\*\*\s*`ready_for_user_review`/i.test(proposal)) fail(`${id} proposal is not ready for review`);
+  if (!/\*\*Adoption status:\*\*\s*`pending`/i.test(proposal)) fail(`${id} proposal has already been adopted or is not pending`);
+  const findings = arg("findings", "all");
+  proposal = proposal.replace("**Adoption status:** `pending`", "**Adoption status:** `approved`").replace("**Selected findings:** —", `**Selected findings:** ${findings}`).replace("**Approved:** —", `**Approved:** ${new Date().toISOString()} by user instruction`);
+  write(proposalFile, proposal);
+  sprintNew({ title: arg("title", `${id} maintenance`), goal: arg("goal", `Resolve the user-approved limitations from ${id}`), type: "maintenance", source: "diagnostic", sourceRef: path.relative(ROOT, proposalFile).replace(/\\/g, "/") });
+  proposal = read(proposalFile).replace("**Proposal status:** `ready_for_user_review`", "**Proposal status:** `adopted`");
+  write(proposalFile, proposal);
+}
 function sprintStatus() {
+  requirePlanningGate("change sprint status");
   const sprint = getSprint(arg("id"));
   const status = arg("status");
   if (!VALID_SPRINT.has(status)) fail(`Invalid sprint status: ${status}`);
@@ -380,6 +655,7 @@ function sprintStatus() {
   console.log(`${sprint.id}: ${field(sprint.text, "Status")} -> ${status}`);
 }
 function taskNew() {
+  requirePlanningGate("create a task");
   const title = arg("title");
   const owner = arg("owner", "unassigned");
   const priority = arg("priority", "P1");
@@ -413,6 +689,7 @@ function taskNew() {
   console.log(`${id} created in ${sprint.id} at order ${sprintOrder}: ${title}`);
 }
 function taskOrder() {
+  requirePlanningGate("reorder tasks");
   const task = getTask(arg("id"));
   const sprintId = field(task.text, "Sprint");
   const sprint = getSprint(sprintId);
@@ -434,6 +711,7 @@ function taskOrder() {
   console.log(`${task.id} moved to ${sprintId} order ${position}`);
 }
 function taskMigrate() {
+  requirePlanningGate("migrate tasks");
   const sprint = getSprint(arg("sprint"));
   if (!["planned", "active"].includes(field(sprint.text, "Status"))) fail(`${sprint.id} cannot receive migrated tasks while ${field(sprint.text, "Status")}`);
   const existing = taskRecords().filter((task) => task.sprint === sprint.id);
@@ -457,6 +735,7 @@ function taskMigrate() {
   console.log(`Migrated ${migrated} legacy task(s) into ${sprint.id}`);
 }
 function taskStatus() {
+  requirePlanningGate("change task status");
   const task = getTask(arg("id"));
   const status = arg("status");
   if (!VALID.has(status)) fail(`Invalid status: ${status}`);
@@ -512,7 +791,10 @@ function briefing() {
   console.log(JSON.stringify({
     generatedAt: new Date().toISOString(),
     project: { name: config.projectName, slug: config.projectSlug, stack: config.stack, fleet: config.fleet },
+    planning: planningReadiness(),
     autopilot: autopilotState(),
+    diagnostics: diagnosticsState(),
+    ideation: ideationState(),
     state: {
       phase: pick(projectState, /\*\*Phase:\*\*\s*`([^`]+)`/),
       mvp: pick(projectState, /\*\*MVP progress:\*\*\s*([^\n]+)/),
@@ -544,11 +826,24 @@ else if (command === "autopilot" && subcommand === "block") autopilotBlock();
 else if (command === "autopilot" && subcommand === "next") autopilotNext();
 else if (command === "autopilot" && subcommand === "checkpoint") autopilotCheckpoint();
 else if (command === "autopilot" && subcommand === "status") autopilotStatus();
+else if (command === "plan" && subcommand === "status") planStatus();
+else if (command === "plan" && subcommand === "choice") planChoice();
+else if (command === "plan" && subcommand === "complete") planComplete();
+else if (command === "plan" && subcommand === "reset") planReset();
+else if (command === "diagnostics" && subcommand === "start") diagnosticsStart();
+else if (command === "diagnostics" && subcommand === "status") diagnosticsStatus();
+else if (command === "diagnostics" && subcommand === "complete") diagnosticsComplete();
+else if (command === "diagnostics" && subcommand === "block") diagnosticsBlock();
+else if (command === "diagnostics" && subcommand === "adopt") diagnosticsAdopt();
+else if (command === "idea" && subcommand === "start") ideationStart();
+else if (command === "idea" && subcommand === "status") ideationStatus();
+else if (command === "idea" && subcommand === "complete") ideationComplete();
+else if (command === "idea" && subcommand === "block") ideationBlock();
 else if (command === "report" && subcommand === "new") reportNew();
 else if (command === "handoff" && subcommand === "archive") handoffArchive();
 else if (command === "status") status();
 else if (command === "briefing") briefing();
 else {
-  console.log("Usage:\n  agent-kit.mjs autopilot start|stop|status|next|checkpoint|block\n  agent-kit.mjs sprint new --title TITLE --goal GOAL --type delivery --source plan --source-ref PLAN-001\n  agent-kit.mjs sprint status --id SPRINT-001 --status active\n  agent-kit.mjs sprint sync\n  agent-kit.mjs task new --sprint SPRINT-001 --title TITLE [--owner ID] [--test-level unit]\n  agent-kit.mjs task order --id TASK-001 --position 1\n  agent-kit.mjs task migrate --sprint SPRINT-001\n  agent-kit.mjs task status --id TASK-001 --status review [--note TEXT]\n  agent-kit.mjs report new --task TASK-001\n  agent-kit.mjs handoff archive\n  agent-kit.mjs status\n  agent-kit.mjs briefing");
+  console.log("Usage:\n  agent-kit.mjs plan status|choice|complete|reset\n  agent-kit.mjs idea start|status|complete|block\n  agent-kit.mjs diagnostics start|status|complete|block|adopt\n  agent-kit.mjs autopilot start|stop|status|next|checkpoint|block\n  agent-kit.mjs sprint new --title TITLE --goal GOAL --type delivery --source plan --source-ref PLAN-001\n  agent-kit.mjs sprint status --id SPRINT-001 --status active\n  agent-kit.mjs sprint sync\n  agent-kit.mjs task new --sprint SPRINT-001 --title TITLE [--owner ID] [--test-level unit]\n  agent-kit.mjs task order --id TASK-001 --position 1\n  agent-kit.mjs task migrate --sprint SPRINT-001\n  agent-kit.mjs task status --id TASK-001 --status review [--note TEXT]\n  agent-kit.mjs report new --task TASK-001\n  agent-kit.mjs handoff archive\n  agent-kit.mjs status\n  agent-kit.mjs briefing");
   process.exit(command ? 2 : 0);
 }
