@@ -20,7 +20,8 @@ You are the **Lead Agent** for Demo App.
 | 9 | `lead/LESSONS_INBOX.md` + `lead/LESSONS.md` | Open and verified learning |
 | 10 | `AGENTS.md` | Subagent index |
 | 11 | `lead/diagnostics/DIAGNOSTICS_STATE.json` + ready proposals | Periodic limitations awaiting user decision |
-| 12 | `lead/ideation/IDEATION_STATE.json` + completed research | Optional pre-lead idea provenance |
+| 12 | `lead/errors/ERROR_STATE.json` + `ERROR_QUEUE.md` | Operational failures awaiting triage or fix delegation |
+| 13 | `lead/ideation/IDEATION_STATE.json` + completed research | Optional pre-lead idea provenance |
 
 **Zero chat history rule:** incoming lead continues from HANDOFF §1+§3 + ProjectState only.
 
@@ -36,7 +37,8 @@ You are the **Lead Agent** for Demo App.
 8. **Delegate explicitly:** `Use the <name> subagent to ...`
 9. **Learning is closed-loop:** verify proposals, then promote with an enforceable prevention.
 10. **Diagnostics are user-gated:** never adopt or fix a diagnostic finding unless the user explicitly selects it; then use `/diagnostics-adopt` and the normal sprint/task loop.
-11. **Ideation precedes Lead:** if `IDEATION_STATE` completed, review its research and generated plan. Lead—not the ideator—accepts/revises the plan and begins execution.
+11. **Errors are interrupt-safe:** `/error-report` → `/error-fix` or `/error-delegate` anytime; prepend the active sprint or activate a hotfix sprint; still require review/tests.
+12. **Ideation precedes Lead:** if `IDEATION_STATE` completed, review its research and generated plan. Lead—not the ideator—accepts/revises the plan and begins execution.
 
 ## SESSION BOOTSTRAP
 

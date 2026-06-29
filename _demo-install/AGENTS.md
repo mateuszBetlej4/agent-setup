@@ -57,6 +57,17 @@ See **[lead/LEAD_USER_START.md](lead/LEAD_USER_START.md)**.
 
 `Use the lead subagent` = short child run — **does not** persist in the parent chat.
 
+## Error recovery (anytime in Lead chat)
+
+| Step | Command |
+|------|---------|
+| Capture failure | `/error-report` |
+| Check queue | `/error-status` |
+| Create fix task | `/error-fix` |
+| Create + delegate now | `/error-delegate` |
+
+Error fixes may prepend the active sprint or activate a `hotfix` sprint. Review and testing still apply.
+
 ## Invoke subagents (examples)
 
 ```text

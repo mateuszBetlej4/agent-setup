@@ -67,6 +67,17 @@ When you have only a vague ambition and no substantive plan/tasks/sprints, attac
 
 Every few sprints, open or resume a dedicated chat with `@diagnostics-session` and [lead/DIAGNOSTICS_USER_START.md](lead/DIAGNOSTICS_USER_START.md). Diagnostics compares the project with its prior baseline, tracks coverage, and proposes maintenance work. It never fixes code. The lead may convert selected findings into a maintenance sprint only after explicit user approval via `/diagnostics-adopt`.
 
+## Error recovery (anytime in Lead chat)
+
+| Step | Command |
+|------|---------|
+| Capture failure | `/error-report` |
+| Check queue | `/error-status` |
+| Create fix task | `/error-fix` |
+| Create + delegate now | `/error-delegate` |
+
+Error fixes may prepend the active sprint or activate a `hotfix` sprint. Review and testing still apply.
+
 ## Invoke subagents (examples)
 
 ```text

@@ -183,6 +183,16 @@ export function readDiagnosticsState() {
   try { return JSON.parse(readProjectFile("lead/diagnostics/DIAGNOSTICS_STATE.json")); } catch { return { status: "idle", nextRun: 1, currentRun: null, history: [] }; }
 }
 
+export function readOpenErrors() {
+  const text = readProjectFile("lead/errors/ERROR_QUEUE.md");
+  return text.split(/\r?\n/)
+    .filter((line) => /^\|\s*ERR-\d{3}\s*\|/i.test(line) && !/\|\s*(resolved|waived)\s*\|\s*$/i.test(line))
+    .map((line) => {
+      const cols = line.split("|").map((col) => col.trim()).filter(Boolean);
+      return { id: cols[0], severity: cols[2], summary: cols[3], fixTask: cols[4], queueStatus: cols[5] };
+    });
+}
+
 export function readIdeationState() {
   try { return JSON.parse(readProjectFile("lead/ideation/IDEATION_STATE.json")); } catch { return { status: "idle", nextRun: 1, currentRun: null, history: [] }; }
 }

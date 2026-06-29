@@ -13,7 +13,7 @@ import { fileURLToPath } from "url";
 const SCRIPT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const VALID_STATUSES = new Set(["backlog", "ready", "in_progress", "review", "done", "cancelled"]);
 const VALID_SPRINT_STATUSES = new Set(["planned", "active", "completed", "cancelled"]);
-const VALID_SPRINT_TYPES = new Set(["delivery", "improvement", "refactor", "quality", "research", "maintenance"]);
+const VALID_SPRINT_TYPES = new Set(["delivery", "improvement", "refactor", "quality", "research", "maintenance", "hotfix"]);
 
 function parseArgs(argv) {
   const out = { root: SCRIPT_ROOT, skipGit: false };
@@ -199,6 +199,10 @@ function checkRequiredFiles(root, problems) {
     ".cursor/commands/diagnostics-status.md",
     ".cursor/commands/diagnostics-complete.md",
     ".cursor/commands/diagnostics-adopt.md",
+    ".cursor/commands/error-report.md",
+    ".cursor/commands/error-status.md",
+    ".cursor/commands/error-fix.md",
+    ".cursor/commands/error-delegate.md",
     ".cursor/commands/idea-start.md",
     ".cursor/commands/idea-status.md",
     ".cursor/commands/idea-complete.md",
@@ -221,6 +225,9 @@ function checkRequiredFiles(root, problems) {
     "lead/diagnostics/DIAGNOSTICS_STATE.json",
     "lead/diagnostics/reports/_TEMPLATE.md",
     "lead/diagnostics/proposals/_TEMPLATE.md",
+    "lead/errors/ERROR_STATE.json",
+    "lead/errors/ERROR_QUEUE.md",
+    "lead/errors/reports/_TEMPLATE.md",
     "lead/IDEA_USER_START.md",
     "lead/ideation/IDEATION_STATE.json",
     "lead/ideation/research/_TEMPLATE.md",
@@ -376,7 +383,7 @@ function checkSprints(root, tasks, problems) {
     if (sprint.id !== `SPRINT-${String(expected).padStart(3, "0")}` || sprint.sequence !== expected) issue(problems, "error", `Sprint IDs/sequences must be gap-free at position ${expected}: found ${sprint.id} sequence ${sprint.sequence}`);
     if (!VALID_SPRINT_STATUSES.has(sprint.status)) issue(problems, "error", `${sprint.id} has invalid Status: ${sprint.status || "(empty)"}`);
     if (!VALID_SPRINT_TYPES.has(sprint.type)) issue(problems, "error", `${sprint.id} has invalid Type: ${sprint.type || "(empty)"}`);
-    if (!new Set(["plan", "research", "diagnostic"]).has(sprint.source)) issue(problems, "error", `${sprint.id} has invalid Source: ${sprint.source || "(empty)"}`);
+    if (!new Set(["plan", "research", "diagnostic", "error"]).has(sprint.source)) issue(problems, "error", `${sprint.id} has invalid Source: ${sprint.source || "(empty)"}`);
     if (sprint.source === "research") {
       const source = path.isAbsolute(sprint.sourceRef) ? sprint.sourceRef : path.join(root, sprint.sourceRef);
       if (!sprint.sourceRef || !fs.existsSync(source)) issue(problems, "error", `${sprint.id} research source does not exist: ${sprint.sourceRef || "(empty)"}`);
@@ -386,6 +393,10 @@ function checkSprints(root, tasks, problems) {
       const proposal = readText(source);
       if (!sprint.sourceRef || !proposal) issue(problems, "error", `${sprint.id} diagnostic proposal does not exist: ${sprint.sourceRef || "(empty)"}`);
       else if (!/\*\*Adoption status:\*\*\s*`approved`/i.test(proposal)) issue(problems, "error", `${sprint.id} diagnostic proposal is not user-approved: ${sprint.sourceRef}`);
+    }
+    if (sprint.source === "error") {
+      const source = path.isAbsolute(sprint.sourceRef) ? sprint.sourceRef : path.join(root, sprint.sourceRef);
+      if (!sprint.sourceRef || !readText(source)) issue(problems, "error", `${sprint.id} error report does not exist: ${sprint.sourceRef || "(empty)"}`);
     }
     const sprintTasks = tasks.filter((task) => task.sprint === sprint.id).sort((a, b) => a.sprintOrder - b.sprintOrder);
     sprintTasks.forEach((task, taskIndex) => {
@@ -407,8 +418,11 @@ function checkSprints(root, tasks, problems) {
   const active = sprints.find((sprint) => sprint.status === "active");
   if (active) {
     if (!tasks.some((task) => task.sprint === active.id)) issue(problems, "error", `${active.id} is active but has no tasks`);
-    const earlier = sprints.filter((sprint) => sprint.sequence < active.sequence && !["completed", "cancelled"].includes(sprint.status));
-    if (earlier.length) issue(problems, "error", `${active.id} is active before earlier sprints are closed: ${earlier.map((sprint) => sprint.id).join(", ")}`);
+    const isHotfix = active.type === "hotfix" && active.source === "error";
+    if (!isHotfix) {
+      const earlier = sprints.filter((sprint) => sprint.sequence < active.sequence && !["completed", "cancelled"].includes(sprint.status));
+      if (earlier.length) issue(problems, "error", `${active.id} is active before earlier sprints are closed: ${earlier.map((sprint) => sprint.id).join(", ")}`);
+    }
   }
   for (const task of tasks) {
     const sprint = sprints.find((candidate) => candidate.id === task.sprint);

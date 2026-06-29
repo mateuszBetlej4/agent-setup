@@ -31,6 +31,7 @@ If `AUTOPILOT.json` is `running`, resume `/autopilot` after consistency checks. 
 | `LESSONS_INBOX.md` | Triage proposed prevention |
 | `LESSONS.md` | Promote verified/enforced lessons |
 | `diagnostics/` | Read reports/proposals; diagnostics agent owns writing them |
+| `errors/` | Read reports/queue; lead owns triage and fix-task creation |
 
 Devs set `review` — **you** set `done`.
 
@@ -47,6 +48,8 @@ Devs set `review` — **you** set `done`.
 If applicable plan work remains, use it in order. If not, a dated grooming research brief is mandatory.
 
 User-approved diagnostics are the exception: `/diagnostics-adopt` creates the next maintenance sprint, but never skips earlier open sprint execution.
+
+**Error interrupts:** `/error-report` → `/error-fix` or `/error-delegate` anytime. Active sprint gets order-1 fix task; otherwise a `hotfix` sprint activates.
 
 ---
 
