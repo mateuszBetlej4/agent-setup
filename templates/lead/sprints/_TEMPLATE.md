@@ -11,7 +11,7 @@
 | **Started** | `—` |
 | **Completed** | `—` |
 
-Allowed statuses: `planned`, `active`, `completed`, `cancelled`. Types: `delivery`, `improvement`, `refactor`, `quality`, `research`, `maintenance`. Sources: `plan`, `research`, or user-approved `diagnostic` proposal.
+Allowed statuses: `planned`, `active`, `completed`, `cancelled`. Types: `delivery`, `improvement`, `refactor`, `quality`, `research`, `maintenance`, `hotfix`. Sources: `plan`, `research`, user-approved `diagnostic` proposal, or `error` report.
 
 ## Goal
 

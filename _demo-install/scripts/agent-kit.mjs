@@ -14,11 +14,14 @@ const AUTOPILOT = path.join(ROOT, "lead", "AUTOPILOT.json");
 const PLANNING_STATE = path.join(ROOT, "lead", "PLANNING_STATE.json");
 const DIAGNOSTICS = path.join(ROOT, "lead", "diagnostics");
 const DIAGNOSTICS_STATE = path.join(DIAGNOSTICS, "DIAGNOSTICS_STATE.json");
+const ERRORS = path.join(ROOT, "lead", "errors");
+const ERROR_STATE = path.join(ERRORS, "ERROR_STATE.json");
 const IDEATION = path.join(ROOT, "lead", "ideation");
 const IDEATION_STATE = path.join(IDEATION, "IDEATION_STATE.json");
 const VALID = new Set(["backlog", "ready", "in_progress", "review", "done", "cancelled"]);
 const VALID_SPRINT = new Set(["planned", "active", "completed", "cancelled"]);
-const VALID_SPRINT_TYPES = new Set(["delivery", "improvement", "refactor", "quality", "research", "maintenance"]);
+const VALID_SPRINT_TYPES = new Set(["delivery", "improvement", "refactor", "quality", "research", "maintenance", "hotfix"]);
+const VALID_ERROR_STATUS = new Set(["reported", "triaged", "fix_in_progress", "resolved", "waived"]);
 
 function fail(message) { console.error(`ERROR: ${message}`); process.exit(1); }
 function read(file) { try { return fs.readFileSync(file, "utf8"); } catch { return ""; } }
@@ -176,6 +179,242 @@ function planningState() {
 }
 function diagnosticsState() {
   try { return JSON.parse(read(DIAGNOSTICS_STATE)); } catch { return { version: 1, status: "idle", nextRun: 1, currentRun: null, history: [], coverage: {} }; }
+}
+function errorState() {
+  try { return JSON.parse(read(ERROR_STATE)); } catch { return { version: 1, nextId: 1, openCount: 0, history: [] }; }
+}
+function errorId(number) { return `ERR-${String(number).padStart(3, "0")}`; }
+function errorReportFile(id) { return path.join(ERRORS, "reports", `${id}.md`); }
+function updateErrorQueue(errorIdValue, fields = {}) {
+  const file = path.join(ERRORS, "ERROR_QUEUE.md");
+  if (!fs.existsSync(file)) return;
+  const text = read(file);
+  const lines = text.split(/\r?\n/);
+  const rowRe = new RegExp(`^\\|\\s*${errorIdValue}\\s*\\|`, "i");
+  const hasRow = lines.some((line) => rowRe.test(line));
+  const row = `| ${errorIdValue} | ${fields.reported || today()} | ${fields.severity || "P1"} | ${(fields.summary || "—").replace(/\|/g, "\\|")} | ${fields.fixTask || "—"} | ${fields.queueStatus || "reported"} |`;
+  const updated = hasRow
+    ? lines.map((line) => (rowRe.test(line) ? row : line))
+    : (() => {
+        const marker = "| — | — | — | — | — | — |";
+        const index = lines.findIndex((line) => line.trim() === marker);
+        if (index >= 0) lines[index] = row;
+        else lines.push(row);
+        return lines;
+      })();
+  write(file, updated.join("\n"));
+  const state = errorState();
+  const open = updated.filter((line) => /^\|\s*ERR-\d{3}/i.test(line) && !/\|\s*(resolved|waived)\s*\|\s*$/i.test(line)).length;
+  state.openCount = open;
+  writeJsonAtomic(ERROR_STATE, state);
+}
+function syncErrorOpenCount() {
+  const file = path.join(ERRORS, "ERROR_QUEUE.md");
+  if (!fs.existsSync(file)) return;
+  const open = read(file).split(/\r?\n/).filter((line) => /^\|\s*ERR-\d{3}/i.test(line) && !/\|\s*(resolved|waived)\s*\|\s*$/i.test(line)).length;
+  const state = errorState();
+  state.openCount = open;
+  writeJsonAtomic(ERROR_STATE, state);
+}
+function errorStatus() {
+  const state = errorState();
+  const queue = read(path.join(ERRORS, "ERROR_QUEUE.md"));
+  const open = queue.split(/\r?\n/).filter((line) => /^\|\s*ERR-\d{3}/i.test(line) && !/\|\s*(resolved|waived)\s*\|\s*$/i.test(line)).map((line) => {
+    const cols = line.split("|").map((col) => col.trim()).filter(Boolean);
+    return { id: cols[0], reported: cols[1], severity: cols[2], summary: cols[3], fixTask: cols[4], queueStatus: cols[5] };
+  });
+  console.log(JSON.stringify({ state, open, reports: fs.existsSync(path.join(ERRORS, "reports")) ? fs.readdirSync(path.join(ERRORS, "reports")).filter((name) => /^ERR-\d{3}\.md$/i.test(name)).sort() : [] }, null, 2));
+}
+function errorReport() {
+  const summary = arg("summary");
+  const severity = arg("severity", "P1").toUpperCase();
+  const environment = arg("environment", "—");
+  const reporter = arg("reporter", "user");
+  if (!summary) fail("--summary is required");
+  if (!["P0", "P1", "P2"].includes(severity)) fail("--severity must be P0, P1, or P2");
+  const state = errorState();
+  const id = errorId(Number(state.nextId || 1));
+  let report = read(path.join(ERRORS, "reports", "_TEMPLATE.md"));
+  if (!report) fail("Missing lead/errors/reports/_TEMPLATE.md");
+  report = report.replaceAll("ERR-XXX", id).replaceAll("YYYY-MM-DD", today()).replace("One-line description of the failure.", summary).replace("| **Severity** | `P1` |", `| **Severity** | \`${severity}\` |`).replace("| **Environment** | `—` |", `| **Environment** | \`${environment}\` |`).replace("| **Reporter** | `—` |", `| **Reporter** | \`${reporter}\` |`);
+  write(errorReportFile(id), report);
+  updateErrorQueue(id, { reported: today(), severity, summary, fixTask: "—", queueStatus: "reported" });
+  state.history = [...(state.history || []), { id, summary, severity, reportedAt: new Date().toISOString(), report: path.relative(ROOT, errorReportFile(id)).replace(/\\/g, "/") }];
+  state.nextId = Number(id.slice(-3)) + 1;
+  writeJsonAtomic(ERROR_STATE, state);
+  console.log(JSON.stringify({ id, summary, severity, report: path.relative(ROOT, errorReportFile(id)).replace(/\\/g, "/") }, null, 2));
+}
+function getErrorReport(id) {
+  const normalized = String(id).toUpperCase();
+  if (!/^ERR-\d{3}$/.test(normalized)) fail(`Invalid error id: ${id}`);
+  const file = errorReportFile(normalized);
+  if (!fs.existsSync(file)) fail(`Error report not found: ${normalized}`);
+  return { id: normalized, file, text: read(file) };
+}
+function activateSprintForError(sprintId) {
+  const sprint = getSprint(sprintId);
+  const status = field(sprint.text, "Status");
+  if (status === "active") return sprint;
+  const sequence = Number(field(sprint.text, "Sequence"));
+  const records = sprintFiles().map((name) => { const text = read(path.join(SPRINTS, name)); return { id: name.slice(0, -3), status: field(text, "Status"), sequence: Number(field(text, "Sequence")), type: field(text, "Type"), source: field(text, "Source") }; });
+  const other = records.find((record) => record.status === "active" && record.id !== sprint.id);
+  if (other) fail(`${other.id} is already active; use /error-fix with --sprint ${other.id} to inject the fix task`);
+  const sprintType = field(sprint.text, "Type");
+  const sprintSource = field(sprint.text, "Source");
+  const isHotfix = sprintType === "hotfix" && sprintSource === "error";
+  if (!isHotfix) {
+    const earlier = records.find((record) => record.sequence < sequence && !["completed", "cancelled"].includes(record.status));
+    if (earlier) fail(`${earlier.id} must be completed or cancelled before ${sprint.id} starts`);
+  }
+  if (!taskRecords().some((task) => task.sprint === sprint.id)) fail(`${sprint.id} has no groomed tasks`);
+  let text = replaceField(sprint.text, "Status", "active");
+  if (field(text, "Started") === "—") text = replaceField(text, "Started", today());
+  write(sprint.file, text);
+  syncSprintRegistry();
+  return getSprint(sprintId);
+}
+function createTaskInSprint({ sprintId, title, owner, priority, status, source, testLevel, goal, blockedBy, blocks, skipGate = false }) {
+  if (!skipGate) requirePlanningGate("create a task");
+  const sprint = getSprint(sprintId);
+  const sprintStatusValue = field(sprint.text, "Status");
+  if (!["planned", "active"].includes(sprintStatusValue)) fail(`${sprint.id} does not accept new tasks while ${sprintStatusValue}`);
+  const sprintOrder = Math.max(0, ...taskRecords().filter((task) => task.sprint === sprint.id).map((task) => task.order || 0)) + 1;
+  const next = Math.max(0, ...taskFiles().map((f) => Number(f.match(/\d{3}/)[0]))) + 1;
+  const id = `TASK-${String(next).padStart(3, "0")}`;
+  let text = read(path.join(TASKS, "_TEMPLATE.md"));
+  if (!text) fail("Missing lead/tasks/_TEMPLATE.md");
+  text = text.replace("TASK-XXX: Title", `${id}: ${title}`);
+  text = replaceField(text, "Status", status);
+  text = replaceField(text, "Sprint", sprint.id);
+  text = replaceField(text, "Sprint order", String(sprintOrder));
+  text = replaceField(text, "Source", source || sprint.id);
+  text = replaceField(text, "Owner", owner);
+  text = replaceField(text, "Priority", priority);
+  text = replaceField(text, "Test level", testLevel || "unit");
+  text = replaceField(text, "Blocked by", blockedBy || "—");
+  text = replaceField(text, "Blocks", blocks || "—");
+  text = replaceField(text, "Created", today());
+  text = text.replace("One sentence outcome.", goal || title);
+  text = text.replace("| YYYY-MM-DD | lead | Task created |", `| ${new Date().toISOString()} | lead | Task created from ${source || sprint.id} |`);
+  write(path.join(TASKS, `${id}.md`), text);
+  syncSprintTasks(sprint.id);
+  syncProjectState();
+  return { id, sprintId: sprint.id, order: sprintOrder };
+}
+function moveTaskToPosition(taskId, position) {
+  const task = getTask(taskId);
+  const sprintId = field(task.text, "Sprint");
+  const sprint = getSprint(sprintId);
+  if (!["planned", "active"].includes(field(sprint.text, "Status"))) fail(`Cannot reorder tasks in ${sprintId} while ${field(sprint.text, "Status")}`);
+  const records = taskRecords().filter((record) => record.sprint === sprintId).sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));
+  if (!Number.isInteger(position) || position < 1 || position > records.length) fail(`--position must be between 1 and ${records.length}`);
+  const reordered = records.filter((record) => record.id !== task.id);
+  reordered.splice(position - 1, 0, records.find((record) => record.id === task.id));
+  const positions = new Map(reordered.map((record, index) => [record.id, index + 1]));
+  for (const record of reordered) {
+    const dependencies = (record.blockedBy.match(/TASK-\d{3}/gi) || []).map((id) => id.toUpperCase());
+    for (const dependency of dependencies) {
+      if (positions.has(dependency) && positions.get(dependency) >= positions.get(record.id)) fail(`Reorder would place dependency ${dependency} after ${record.id}`);
+    }
+  }
+  reordered.forEach((record, index) => write(record.file, replaceField(read(record.file), "Sprint order", String(index + 1))));
+  syncSprintTasks(sprintId);
+}
+function resolveErrorSprint(errorIdValue, title) {
+  const explicit = arg("sprint");
+  if (explicit) return getSprint(explicit).id;
+  const records = sprintFiles().map((name) => { const text = read(path.join(SPRINTS, name)); return { id: name.slice(0, -3), status: field(text, "Status") }; });
+  const active = records.find((record) => record.status === "active");
+  if (active) return active.id;
+  const reportRel = path.relative(ROOT, errorReportFile(errorIdValue)).replace(/\\/g, "/");
+  sprintNew({ title: arg("sprint-title", `Hotfix: ${title}`), goal: arg("sprint-goal", `Resolve ${errorIdValue} and restore expected behavior`), type: "hotfix", source: "error", sourceRef: reportRel, skipPlanningGate: true, skipOrderingChecks: true });
+  const created = sprintFiles().map((name) => name.slice(0, -3)).sort().at(-1);
+  return created;
+}
+function errorFix() {
+  const error = getErrorReport(arg("id"));
+  const existingTask = field(error.text, "Fix task");
+  if (existingTask && existingTask !== "—") fail(`${error.id} already has fix task ${existingTask}`);
+  const title = arg("title");
+  const owner = arg("owner", "unassigned");
+  if (!title) fail("--title is required");
+  const severity = field(error.text, "Severity") || "P1";
+  const sprintId = resolveErrorSprint(error.id, title);
+  const created = createTaskInSprint({
+    sprintId,
+    title,
+    owner,
+    priority: severity,
+    status: owner === "unassigned" ? "backlog" : "ready",
+    source: error.id,
+    testLevel: arg("test-level", "unit"),
+    goal: arg("goal", `Fix ${error.id}: ${title}`),
+    skipGate: true,
+  });
+  const position = Number(arg("position", "1"));
+  const records = taskRecords().filter((record) => record.sprint === sprintId);
+  if (position >= 1 && position <= records.length && created.order !== position) moveTaskToPosition(created.id, position);
+  let report = replaceField(error.text, "Status", "triaged");
+  report = replaceField(report, "Fix task", created.id);
+  write(error.file, report);
+  const summary = report.match(/## Summary\s*([\s\S]*?)(?=\n---|\n## )/i)?.[1]?.trim().replace(/\r?\n/g, " ") || title;
+  updateErrorQueue(error.id, { reported: field(error.text, "Reported"), severity, summary, fixTask: created.id, queueStatus: "task_created" });
+  const sprint = getSprint(sprintId);
+  if (field(sprint.text, "Status") !== "active") activateSprintForError(sprintId);
+  return { errorId: error.id, taskId: created.id, sprintId, position, owner, readyToDelegate: owner !== "unassigned" };
+}
+function errorDelegate() {
+  const error = getErrorReport(arg("id"));
+  let taskId = field(error.text, "Fix task");
+  let created = false;
+  if (!taskId || taskId === "—") {
+    if (!arg("title")) fail("--title is required when no fix task exists yet");
+    ({ taskId } = errorFix());
+    created = true;
+    error.text = read(error.file);
+  } else {
+    taskId = taskId.toUpperCase();
+  }
+  const owner = arg("owner", field(getTask(taskId).text, "Owner"));
+  if (owner === "unassigned") fail("Specify --owner before delegation");
+  const task = getTask(taskId);
+  const currentStatus = field(task.text, "Status");
+  if (!["ready", "backlog"].includes(currentStatus)) fail(`Task ${taskId} is ${currentStatus}; cannot delegate`);
+  let taskText = task.text;
+  if (currentStatus === "backlog") {
+    taskText = replaceField(taskText, "Status", "ready");
+    taskText = replaceField(taskText, "Owner", owner);
+    write(task.file, taskText);
+  }
+  const old = field(taskText, "Status");
+  taskText = replaceField(taskText, "Status", "in_progress");
+  taskText = appendLog(taskText, "lead", `delegated to ${owner} for ${error.id}`);
+  write(task.file, taskText);
+  syncProjectState();
+  syncSprintTasks(field(taskText, "Sprint"));
+  let report = replaceField(read(error.file), "Status", "fix_in_progress");
+  write(error.file, report);
+  updateErrorQueue(error.id, { reported: field(report, "Reported"), severity: field(report, "Severity"), summary: report.match(/## Summary\s*([\s\S]*?)(?=\n---|\n## )/i)?.[1]?.trim().replace(/\r?\n/g, " ") || taskId, fixTask: taskId, queueStatus: "in_progress" });
+  console.log(JSON.stringify({ errorId: error.id, taskId, sprintId: field(taskText, "Sprint"), owner, created, status: `${old} -> in_progress`, delegate: `Use the ${owner} subagent to complete ${taskId}.` }, null, 2));
+}
+function errorWaive() {
+  const error = getErrorReport(arg("id"));
+  const reason = arg("reason", "waived by lead");
+  let report = replaceField(error.text, "Status", "waived");
+  report = replaceField(report, "Resolved", today());
+  write(error.file, report);
+  updateErrorQueue(error.id, { reported: field(error.text, "Reported"), severity: field(error.text, "Severity"), summary: report.match(/## Summary\s*([\s\S]*?)(?=\n---|\n## )/i)?.[1]?.trim().replace(/\r?\n/g, " ") || error.id, fixTask: field(error.text, "Fix task"), queueStatus: "waived" });
+  appendDecision(`Waive ${error.id}`, reason, error.id);
+  console.log(JSON.stringify({ errorId: error.id, status: "waived", reason }, null, 2));
+}
+function resolveLinkedError(taskId, taskText) {
+  const source = field(taskText, "Source");
+  if (!/^ERR-\d{3}$/i.test(source)) return;
+  const error = getErrorReport(source);
+  let report = replaceField(error.text, "Status", "resolved");
+  report = replaceField(report, "Resolved", today());
+  write(error.file, report);
+  updateErrorQueue(error.id, { reported: field(error.text, "Reported"), severity: field(error.text, "Severity"), summary: report.match(/## Summary\s*([\s\S]*?)(?=\n---|\n## )/i)?.[1]?.trim().replace(/\r?\n/g, " ") || taskId, fixTask: taskId, queueStatus: "resolved" });
 }
 function ideationState() {
   try { return JSON.parse(read(IDEATION_STATE)); } catch { return { version: 1, status: "idle", nextRun: 1, currentRun: null, history: [] }; }
@@ -564,7 +803,7 @@ function updatePlanItems(ids, status, sprintId) {
   write(file, text);
 }
 function sprintNew(options = {}) {
-  requirePlanningGate("create a sprint");
+  if (!options.skipPlanningGate) requirePlanningGate("create a sprint");
   const title = options.title || arg("title");
   const goal = options.goal || arg("goal");
   const type = options.type || arg("type", "delivery");
@@ -572,7 +811,7 @@ function sprintNew(options = {}) {
   const sourceRef = options.sourceRef || arg("source-ref");
   if (!title || !goal) fail("--title and --goal are required");
   if (!VALID_SPRINT_TYPES.has(type)) fail(`Invalid sprint type: ${type}`);
-  if (!new Set(["plan", "research", "diagnostic"]).has(source)) fail("--source must be plan, research, or diagnostic");
+  if (!new Set(["plan", "research", "diagnostic", "error"]).has(source)) fail("--source must be plan, research, diagnostic, or error");
   if (!sourceRef) fail("--source-ref is required");
   if (source === "research" && !fs.existsSync(path.join(ROOT, sourceRef))) fail(`Research source does not exist: ${sourceRef}`);
   if (source === "diagnostic") {
@@ -580,14 +819,20 @@ function sprintNew(options = {}) {
     if (!proposal) fail(`Diagnostic proposal does not exist: ${sourceRef}`);
     if (!/\*\*Adoption status:\*\*\s*`approved`/i.test(proposal)) fail(`Diagnostic proposal is not user-approved: ${sourceRef}`);
   }
+  if (source === "error") {
+    const report = read(path.isAbsolute(sourceRef) ? sourceRef : path.join(ROOT, sourceRef));
+    if (!report) fail(`Error report does not exist: ${sourceRef}`);
+  }
   const remainingPlan = planItems().filter((item) => ["planned", "in_progress"].includes(item.status));
   const planRefs = sourceRef.split(",").map((value) => value.trim().toUpperCase()).filter(Boolean);
-  if (source === "plan") {
-    const known = new Set(planItems().map((item) => item.id));
-    if (!planRefs.length || planRefs.some((id) => !known.has(id))) fail(`Unknown plan source reference: ${sourceRef}`);
-    if (remainingPlan.length && !planRefs.includes(remainingPlan[0].id)) fail(`Next sprint must include the earliest unfinished plan item: ${remainingPlan[0].id}`);
+  if (!options.skipOrderingChecks) {
+    if (source === "plan") {
+      const known = new Set(planItems().map((item) => item.id));
+      if (!planRefs.length || planRefs.some((id) => !known.has(id))) fail(`Unknown plan source reference: ${sourceRef}`);
+      if (remainingPlan.length && !planRefs.includes(remainingPlan[0].id)) fail(`Next sprint must include the earliest unfinished plan item: ${remainingPlan[0].id}`);
+    }
+    if (source === "research" && remainingPlan.length) fail(`Plan still has unfinished work (${remainingPlan[0].id}); groom from the plan before expansion research`);
   }
-  if (source === "research" && remainingPlan.length) fail(`Plan still has unfinished work (${remainingPlan[0].id}); groom from the plan before expansion research`);
   const sequence = Math.max(0, ...sprintFiles().map((name) => Number(name.match(/\d{3}/)[0]))) + 1;
   const id = `SPRINT-${String(sequence).padStart(3, "0")}`;
   let text = read(path.join(SPRINTS, "_TEMPLATE.md"));
@@ -633,8 +878,13 @@ function sprintStatus() {
   if (status === "active") {
     const other = records.find((record) => record.status === "active" && record.id !== sprint.id);
     if (other) fail(`${other.id} is already active`);
-    const earlier = records.find((record) => record.sequence < sequence && !["completed", "cancelled"].includes(record.status));
-    if (earlier) fail(`${earlier.id} must be completed or cancelled before ${sprint.id} starts`);
+    const sprintType = field(sprint.text, "Type");
+    const sprintSource = field(sprint.text, "Source");
+    const isHotfix = sprintType === "hotfix" && sprintSource === "error";
+    if (!isHotfix) {
+      const earlier = records.find((record) => record.sequence < sequence && !["completed", "cancelled"].includes(record.status));
+      if (earlier) fail(`${earlier.id} must be completed or cancelled before ${sprint.id} starts`);
+    }
     if (!taskRecords().some((task) => task.sprint === sprint.id)) fail(`${sprint.id} has no groomed tasks`);
   }
   if (status === "completed") {
@@ -747,7 +997,10 @@ function taskStatus() {
   if (status === "done") text = replaceField(text, "Completed", today());
   text = appendLog(text, arg("agent", "lead"), `Status ${old} -> ${status}${arg("note") ? `: ${arg("note")}` : ""}`);
   write(task.file, text);
-  if (status === "done") updateTestQueue(task.id, "closed", "Lead review complete");
+  if (status === "done") {
+    updateTestQueue(task.id, "closed", "Lead review complete");
+    try { resolveLinkedError(task.id, text); } catch { /* ignore missing error linkage */ }
+  }
   syncProjectState();
   if (sprintId) syncSprintTasks(sprintId);
   console.log(`${task.id}: ${old} -> ${status}`);
@@ -794,6 +1047,7 @@ function briefing() {
     planning: planningReadiness(),
     autopilot: autopilotState(),
     diagnostics: diagnosticsState(),
+    errors: errorState(),
     ideation: ideationState(),
     state: {
       phase: pick(projectState, /\*\*Phase:\*\*\s*`([^`]+)`/),
@@ -835,6 +1089,11 @@ else if (command === "diagnostics" && subcommand === "status") diagnosticsStatus
 else if (command === "diagnostics" && subcommand === "complete") diagnosticsComplete();
 else if (command === "diagnostics" && subcommand === "block") diagnosticsBlock();
 else if (command === "diagnostics" && subcommand === "adopt") diagnosticsAdopt();
+else if (command === "error" && subcommand === "report") errorReport();
+else if (command === "error" && subcommand === "status") errorStatus();
+else if (command === "error" && subcommand === "fix") console.log(JSON.stringify(errorFix(), null, 2));
+else if (command === "error" && subcommand === "delegate") errorDelegate();
+else if (command === "error" && subcommand === "waive") errorWaive();
 else if (command === "idea" && subcommand === "start") ideationStart();
 else if (command === "idea" && subcommand === "status") ideationStatus();
 else if (command === "idea" && subcommand === "complete") ideationComplete();
@@ -844,6 +1103,6 @@ else if (command === "handoff" && subcommand === "archive") handoffArchive();
 else if (command === "status") status();
 else if (command === "briefing") briefing();
 else {
-  console.log("Usage:\n  agent-kit.mjs plan status|choice|complete|reset\n  agent-kit.mjs idea start|status|complete|block\n  agent-kit.mjs diagnostics start|status|complete|block|adopt\n  agent-kit.mjs autopilot start|stop|status|next|checkpoint|block\n  agent-kit.mjs sprint new --title TITLE --goal GOAL --type delivery --source plan --source-ref PLAN-001\n  agent-kit.mjs sprint status --id SPRINT-001 --status active\n  agent-kit.mjs sprint sync\n  agent-kit.mjs task new --sprint SPRINT-001 --title TITLE [--owner ID] [--test-level unit]\n  agent-kit.mjs task order --id TASK-001 --position 1\n  agent-kit.mjs task migrate --sprint SPRINT-001\n  agent-kit.mjs task status --id TASK-001 --status review [--note TEXT]\n  agent-kit.mjs report new --task TASK-001\n  agent-kit.mjs handoff archive\n  agent-kit.mjs status\n  agent-kit.mjs briefing");
+  console.log("Usage:\n  agent-kit.mjs plan status|choice|complete|reset\n  agent-kit.mjs idea start|status|complete|block\n  agent-kit.mjs diagnostics start|status|complete|block|adopt\n  agent-kit.mjs error report|status|fix|delegate|waive\n  agent-kit.mjs autopilot start|stop|status|next|checkpoint|block\n  agent-kit.mjs sprint new --title TITLE --goal GOAL --type delivery --source plan --source-ref PLAN-001\n  agent-kit.mjs sprint status --id SPRINT-001 --status active\n  agent-kit.mjs sprint sync\n  agent-kit.mjs task new --sprint SPRINT-001 --title TITLE [--owner ID] [--test-level unit]\n  agent-kit.mjs task order --id TASK-001 --position 1\n  agent-kit.mjs task migrate --sprint SPRINT-001\n  agent-kit.mjs task status --id TASK-001 --status review [--note TEXT]\n  agent-kit.mjs report new --task TASK-001\n  agent-kit.mjs handoff archive\n  agent-kit.mjs status\n  agent-kit.mjs briefing");
   process.exit(command ? 2 : 0);
 }

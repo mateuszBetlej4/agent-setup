@@ -99,6 +99,22 @@ The independent diagnostics session reads the whole project and writes versioned
 4. Create ordered tasks from only the selected findings. Earlier open sprints still retain execution precedence.
 5. Run every adopted fix through normal ownership, tests, review, lessons, and sprint closure.
 
+## §2.8 Error intake and interrupt-safe fixes
+
+Operational failures are handled separately from periodic diagnostics. They may arrive anytime.
+
+1. `/error-report` creates `ERR-NNN` under `lead/errors/reports/` and queues it in `lead/errors/ERROR_QUEUE.md`.
+2. Triage the report: evidence, reproduction, impact, suspected files, acceptance criteria, verification plan.
+3. `/error-fix` creates a canonical fix task linked to the error.
+4. `/error-delegate` does the same and immediately moves the task to `in_progress` for delegation.
+5. Placement:
+   - **Active sprint:** prepend the fix task at sprint order `1` (mid-sprint interrupt).
+   - **No active sprint:** create and activate a `hotfix` sprint sourced from the error report.
+6. Error fixes still require fleet ownership, targeted tests, lead review, and lesson triage.
+7. When the fix task becomes `done`, the linked `ERR-NNN` closes as `resolved`. Use `error waive` only when fixing is explicitly rejected.
+
+Unlike diagnostics adoption, error fixes do not wait for sprint closure or user adoption of a maintenance proposal.
+
 ---
 
 ## §3 Subagent roster

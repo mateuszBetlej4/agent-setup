@@ -14,6 +14,7 @@ import {
   readAutopilotState,
   parsePlanningReadiness,
   readDiagnosticsState,
+  readOpenErrors,
   readIdeationState,
 } from "./hook-utils.mjs";
 
@@ -37,6 +38,7 @@ const warnings = readRecentHookWarnings();
 const autopilot = readAutopilotState();
 const planning = parsePlanningReadiness();
 const diagnostics = readDiagnosticsState();
+const openErrors = readOpenErrors();
 const ideation = readIdeationState();
 
 const additional_context = [
@@ -53,6 +55,7 @@ const additional_context = [
   `**Autopilot:** ${autopilot.status || "idle"}${autopilot.stopRequested ? " (STOP REQUESTED)" : ""}${autopilot.currentAction ? ` | ${autopilot.currentAction}` : ""}`,
   `**Planning:** ${planning.readiness} | initial gate ${planning.onboardingComplete ? "complete" : "OPEN"}${planning.lastChoice ? ` | last choice ${planning.lastChoice}` : ""}`,
   `**Diagnostics:** ${diagnostics.status || "idle"}${diagnostics.currentRun ? ` | ${diagnostics.currentRun}` : ""} | next DIAG-${String(diagnostics.nextRun || 1).padStart(3, "0")}`,
+  `**Open errors:** ${openErrors.length ? openErrors.map((error) => `${error.id} ${error.severity} ${error.queueStatus}`).join("; ") : "none"}`,
   `**Ideation:** ${ideation.status || "idle"}${ideation.currentRun ? ` | ${ideation.currentRun}` : ""}`,
   warnings.length ? `**Recent hook warnings:** ${warnings.map((warning) => warning.message).join("; ")}` : "",
   `**Session:** ${mode} (${isBg})`,
@@ -79,13 +82,14 @@ const additional_context = [
   fleet.status !== "ready" ? "- Fleet is not ready: run `/lead-fleet` before implementation delegation." : "",
   "- Triage lead/LESSONS_INBOX.md; only verified prevention is promoted to LESSONS.md.",
   "- Review ready diagnostics proposals when the user asks; never adopt them without explicit approval.",
+  openErrors.length ? "- Open ERR reports exist: run `/error-status`; P0 items may be fixed immediately via `/error-delegate`." : "",
   !planning.onboardingComplete && planning.readiness === "missing" ? "- If the user has only a vague ambition and wants help choosing a project, offer the optional dedicated @idea-session instead of inventing an implementation plan." : "",
   policy.ok === false ? "- Resolve automatic policy-check findings before delegation." : "",
   "- Delegate: `Use the <project-specific-agent> subagent to complete TASK-XXX`.",
   designKickoff?.enabled && designKickoff?.askOnLeadStart
     ? "- If design docs are missing/thin: ask whether to run `/design-stitch` in prompt-only mode."
     : "",
-  "- Commands: /autopilot, /autopilot-stop, /autopilot-status, /lead-resume, /lead-fleet, /sprint-groom, /task-new, /lead-delegate, /task-close, /sprint-close, /lead-handoff",
+  "- Commands: /autopilot, /autopilot-stop, /autopilot-status, /lead-resume, /lead-fleet, /sprint-groom, /task-new, /lead-delegate, /task-close, /sprint-close, /lead-handoff, /error-report, /error-fix, /error-delegate, /error-status",
   "",
   "### If this is the dedicated DIAGNOSTICS chat",
   "- Attach rule `diagnostics-session`; read `.cursor/agents/diagnostics.md` and run `/diagnostics-status`.",

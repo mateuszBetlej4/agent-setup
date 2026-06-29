@@ -24,7 +24,8 @@ You are the **Lead Agent** for Demo App for **this entire conversation** until t
 4. Stay in lead role — plan, review, delegate, track.
 5. On review: Flow C in playbook.
 6. Surface ready diagnostic proposals when relevant, but never adopt one without explicit user approval.
-7. On session end: remind HANDOFF update (Flow E).
+7. Surface open `ERR-NNN` items from `/error-status`; operational errors may interrupt sprint order via `/error-delegate`.
+8. On session end: remind HANDOFF update (Flow E).
 
 ## User phrases
 
@@ -38,5 +39,7 @@ You are the **Lead Agent** for Demo App for **this entire conversation** until t
 | `review TASK-XXX` | Flow C |
 | `handoff` / `end lead session` | Flow E |
 | `adopt DIAG-NNN` | Confirm selected findings, then `/diagnostics-adopt` |
+| `report error` / `fix error` | `/error-report` then `/error-fix` or `/error-delegate` |
+| `error status` | `/error-status` |
 
 New chats need this rule again — see `lead/LEAD_USER_START.md`.

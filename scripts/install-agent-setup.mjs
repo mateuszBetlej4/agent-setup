@@ -83,6 +83,7 @@ const PROTECTED_EXISTING_FILES = new Set([
   "lead/AUTOPILOT.json",
   "lead/PLANNING_STATE.json",
   "lead/diagnostics/DIAGNOSTICS_STATE.json",
+  "lead/errors/ERROR_STATE.json",
   "lead/ideation/IDEATION_STATE.json",
   "docs/PROJECT_BRIEF.md",
   "docs/ARCHITECTURE.md",

@@ -17,6 +17,7 @@ Version 1.0 — documentation-first multi-agent development for **{{PROJECT_NAME
 7. **Learn once** — failures become proposed lessons; lead verifies and enforces prevention.
 8. **Diagnose independently** — periodic reviews track coverage and changes; only the user can authorize maintenance adoption.
 9. **Ideate before planning when needed** — the optional ideator researches and drafts; Lead reviews and executes.
+10. **Recover from errors immediately** — report, triage, create a fix task, and delegate without waiting for sprint closure.
 
 ---
 
@@ -55,6 +56,7 @@ lead/
   ADR/
   research/
   diagnostics/DIAGNOSTICS_STATE.json  reports/  proposals/
+  errors/ERROR_STATE.json  ERROR_QUEUE.md  reports/
   ideation/IDEATION_STATE.json  research/
 agent-project.config.json
 AGENTS.md
@@ -64,6 +66,10 @@ AGENTS.md
 ## Periodic diagnostics
 
 Use a separate `@diagnostics-session` chat every few sprints. `/diagnostics-start` creates the next report and proposal; subsequent runs compare baselines and prior coverage. The lead reads the result but creates maintenance work only through a user-approved `/diagnostics-adopt`.
+
+## Error recovery (anytime)
+
+`/error-report` captures `ERR-NNN`. `/error-fix` or `/error-delegate` creates a linked `TASK-XXX` and may interrupt the active sprint at order `1` or activate a `hotfix` sprint when none is active. Review and testing requirements still apply.
 
 ## Optional project ideation
 
